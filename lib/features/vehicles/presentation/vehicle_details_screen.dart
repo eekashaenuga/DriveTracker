@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,12 +13,22 @@ import '../../../shared/widgets/dt_metric_card.dart';
 import '../../../shared/widgets/dt_section_header.dart';
 import '../../odometer/domain/odometer_entry.dart';
 import '../domain/vehicle.dart';
+import '../../documents/presentation/vehicle_documents_overview.dart';
 
-class VehicleDetailsScreen extends StatelessWidget {
+class VehicleDetailsScreen extends StatefulWidget {
   const VehicleDetailsScreen({required this.vehicleId, super.key});
 
   final String vehicleId;
 
+  @override
+  State<VehicleDetailsScreen> createState() => _VehicleDetailsScreenState();
+}
+
+class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
+  Future<_VehicleDetailsData>? _future;
+  String? _loadedVehicleId;
+  int? _revision;
+  String get vehicleId => widget.vehicleId;
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<DriveTrackerController>();
@@ -29,6 +41,13 @@ class VehicleDetailsScreen extends StatelessWidget {
       );
     }
 
+    if (_future == null ||
+        _loadedVehicleId != vehicle.id ||
+        _revision != controller.dataRevision) {
+      _loadedVehicleId = vehicle.id;
+      _revision = controller.dataRevision;
+      _future = _loadDetails(controller, vehicle);
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(vehicle.name),
@@ -42,8 +61,21 @@ class VehicleDetailsScreen extends StatelessWidget {
       ),
       body: SafeArea(
         child: FutureBuilder<_VehicleDetailsData>(
-          future: _loadDetails(controller, vehicle),
+          future: _future,
           builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: DTLoadError(
+                  message: 'Could not load vehicle details.',
+                  onRetry: () => setState(() {
+                    _future = _loadDetails(controller, vehicle);
+                  }),
+                ),
+              );
+            }
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
             final currentOdometer = snapshot.data?.currentOdometer;
             final entries = snapshot.data?.entries ?? const [];
 
@@ -79,6 +111,7 @@ class VehicleDetailsScreen extends StatelessWidget {
                 ),
                 const DTSectionHeader(title: 'Profile'),
                 _ProfileRows(vehicle: vehicle),
+                VehicleDocumentsOverview(vehicleId: vehicle.id),
                 const DTSectionHeader(title: 'Odometer history'),
                 if (entries.isEmpty)
                   const Text('No odometer entries recorded yet.')

@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -105,38 +107,43 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit expense' : 'Add expense')),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.sm,
-            DTSpacing.lg,
-            DTSpacing.lg,
-          ),
-          child: Row(
-            children: [
-              if (_isEditing) ...[
-                IconButton.filledTonal(
-                  tooltip: 'Delete expense',
-                  style: IconButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DTSpacing.lg,
+              DTSpacing.sm,
+              DTSpacing.lg,
+              DTSpacing.lg,
+            ),
+            child: Row(
+              children: [
+                if (_isEditing) ...[
+                  IconButton.filledTonal(
+                    tooltip: 'Delete expense',
+                    style: IconButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    onPressed: controller.isBusy ? null : _delete,
+                    icon: const Icon(Icons.delete_outline_rounded),
                   ),
-                  onPressed: controller.isBusy ? null : _delete,
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  const SizedBox(width: DTSpacing.md),
+                ],
+                Expanded(
+                  child: DTPrimaryButton(
+                    key: const Key('saveExpenseButton'),
+                    label: 'Save expense',
+                    icon: Icons.check_rounded,
+                    isLoading: controller.isBusy,
+                    onPressed: controller.isBusy ? null : () => _save(),
+                  ),
                 ),
-                const SizedBox(width: DTSpacing.md),
               ],
-              Expanded(
-                child: DTPrimaryButton(
-                  key: const Key('saveExpenseButton'),
-                  label: 'Save expense',
-                  icon: Icons.check_rounded,
-                  isLoading: controller.isBusy,
-                  onPressed: controller.isBusy ? null : () => _save(),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -183,6 +190,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               FutureBuilder<List<RecordCategory>>(
                 future: _categoriesFuture,
                 builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return DTLoadError(
+                      message: 'Could not load categories.',
+                      onRetry: () => setState(() {
+                        _categoriesFuture = _loadCategories();
+                      }),
+                    );
+                  }
                   final categories = snapshot.data ?? const <RecordCategory>[];
                   if (snapshot.connectionState != ConnectionState.done &&
                       categories.isEmpty) {
@@ -345,6 +360,18 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       return;
     }
 
+    // Validate controller values too when fields have scrolled out of the tree.
+    final error = <String?>[
+      if (_vehicleId == null) 'Select a vehicle.',
+      if (_categoryId == null) 'Select a category.',
+      _validatePositiveMoney(_amountController.text, 'Amount'),
+      _validateOptionalOdometer(_odometerController.text),
+    ].whereType<String>().firstOrNull;
+    if (error != null) {
+      setState(() => _formError = error);
+      return;
+    }
+
     final draft = ExpenseDraft(
       vehicleId: _vehicleId!,
       categoryId: _categoryId!,
@@ -424,9 +451,24 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (confirmed != true || !mounted) {
       return;
     }
-    await context.read<DriveTrackerController>().deleteExpense(
-      widget.expense!.id,
-    );
+    try {
+      await context.read<DriveTrackerController>().deleteExpense(
+        widget.expense!.id,
+      );
+    } on ValidationException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not delete expense.')),
+        );
+      }
+      return;
+    }
     if (!mounted) {
       return;
     }

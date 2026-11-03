@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -30,6 +32,7 @@ class AttachmentPanel extends StatefulWidget {
 class _AttachmentPanelState extends State<AttachmentPanel> {
   Future<List<Attachment>>? _attachmentsFuture;
   String? _errorMessage;
+  final _removing = <String>{};
 
   @override
   void initState() {
@@ -66,7 +69,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
                   child: Text(
                     'Attachments',
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -91,6 +94,14 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
             FutureBuilder<List<Attachment>>(
               future: _attachmentsFuture,
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return DTLoadError(
+                    message: 'Could not load attachments.',
+                    onRetry: () => setState(() {
+                      _attachmentsFuture = _load();
+                    }),
+                  );
+                }
                 final attachments = snapshot.data;
                 if (attachments == null) {
                   return const Padding(
@@ -112,6 +123,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
                         key: Key('attachment_${attachment.id}'),
                         attachment: attachment,
                         readOnly: widget.readOnly,
+                        removing: _removing.contains(attachment.id),
                         onOpen: () => _openAttachment(attachment),
                         onRemove: () => _removeAttachment(attachment),
                       ),
@@ -137,7 +149,11 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
     setState(() {
       _attachmentsFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } catch (_) {
+      /* The local FutureBuilder exposes Retry. */
+    }
   }
 
   Future<void> _addAttachment() async {
@@ -177,32 +193,44 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
   }
 
   Future<void> _removeAttachment(Attachment attachment) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove attachment?'),
-        content: Text('Remove ${attachment.fileName} from this record?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: Key('confirmRemoveAttachment_${attachment.id}'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) {
-      return;
-    }
-    await context.read<DriveTrackerController>().removeAttachment(
-      attachment.id,
-    );
-    if (mounted) {
-      await _refresh();
+    if (!_removing.add(attachment.id)) return;
+    setState(() => _errorMessage = null);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Remove attachment?'),
+          content: Text('Remove ${attachment.fileName} from this record?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: Key('confirmRemoveAttachment_${attachment.id}'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+      await context.read<DriveTrackerController>().removeAttachment(
+        attachment.id,
+      );
+      if (mounted) {
+        await _refresh();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'Could not remove attachment. Try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _removing.remove(attachment.id));
     }
   }
 }
@@ -226,12 +254,13 @@ class _AttachmentTile extends StatelessWidget {
     required this.onOpen,
     required this.readOnly,
     required this.onRemove,
+    required this.removing,
     super.key,
   });
 
   final Attachment attachment;
   final VoidCallback onOpen;
-  final bool readOnly;
+  final bool readOnly, removing;
   final VoidCallback onRemove;
 
   @override
@@ -252,7 +281,7 @@ class _AttachmentTile extends StatelessWidget {
             borderRadius: DTRadii.cardRadius,
             child: InkWell(
               borderRadius: DTRadii.cardRadius,
-              onTap: onOpen,
+              onTap: removing ? null : onOpen,
               child: Padding(
                 padding: const EdgeInsets.all(DTSpacing.sm),
                 child: Row(
@@ -274,7 +303,7 @@ class _AttachmentTile extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: DTSpacing.xs),
@@ -312,13 +341,13 @@ class _AttachmentTile extends StatelessWidget {
                       children: [
                         IconButton(
                           tooltip: 'Open ${attachment.fileName}',
-                          onPressed: onOpen,
+                          onPressed: removing ? null : onOpen,
                           icon: const Icon(Icons.open_in_new_rounded),
                         ),
                         if (!readOnly)
                           IconButton(
                             tooltip: 'Remove ${attachment.fileName}',
-                            onPressed: onRemove,
+                            onPressed: removing ? null : onRemove,
                             icon: const Icon(Icons.delete_outline_rounded),
                           ),
                       ],

@@ -32,14 +32,13 @@ class VehicleSelectorSheet extends StatelessWidget {
         right: DTSpacing.lg,
         bottom: MediaQuery.viewInsetsOf(context).bottom + DTSpacing.xl,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListView(
+        shrinkWrap: true,
         children: [
           Text(
             'Select vehicle',
             style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: DTSpacing.md),
           if (controller.activeVehicles.isEmpty)
@@ -56,31 +55,19 @@ class VehicleSelectorSheet extends StatelessWidget {
                 },
               ),
             )
-          else
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.55,
-              ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: controller.activeVehicles.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: DTSpacing.sm),
-                itemBuilder: (context, index) {
-                  final vehicle = controller.activeVehicles[index];
-                  return DTVehicleCard(
-                    vehicle: vehicle,
-                    isSelected: vehicle.id == selectedId,
-                    onTap: () async {
-                      await controller.selectVehicle(vehicle.id);
-                      if (context.mounted) {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                  );
+          else ...[
+            for (final vehicle in controller.activeVehicles) ...[
+              DTVehicleCard(
+                vehicle: vehicle,
+                isSelected: vehicle.id == selectedId,
+                onTap: () async {
+                  await controller.selectVehicle(vehicle.id);
+                  if (context.mounted) Navigator.of(context).pop();
                 },
               ),
-            ),
+              const SizedBox(height: DTSpacing.sm),
+            ],
+          ],
           const SizedBox(height: DTSpacing.lg),
           DTPrimaryButton(
             key: const Key('selectorAddVehicleButton'),

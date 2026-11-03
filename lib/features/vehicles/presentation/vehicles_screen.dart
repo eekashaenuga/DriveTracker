@@ -14,13 +14,27 @@ import '../domain/vehicle.dart';
 
 enum _VehicleAction { edit, archive }
 
-class VehiclesScreen extends StatelessWidget {
+class VehiclesScreen extends StatefulWidget {
   const VehiclesScreen({super.key});
 
+  @override
+  State<VehiclesScreen> createState() => _VehiclesScreenState();
+}
+
+class _VehiclesScreenState extends State<VehiclesScreen> {
+  final _odometers = <String, Future<int?>>{};
+  int? _revision;
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<DriveTrackerController>();
     final selectedId = controller.selectedVehicle?.id;
+    if (_revision != controller.dataRevision) {
+      _revision = controller.dataRevision;
+      _odometers.clear();
+    }
+    _odometers.removeWhere(
+      (id, _) => !controller.activeVehicles.any((v) => v.id == id),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -57,7 +71,11 @@ class VehiclesScreen extends StatelessWidget {
             else
               for (final vehicle in controller.activeVehicles) ...[
                 FutureBuilder<int?>(
-                  future: controller.currentOdometerForVehicle(vehicle.id),
+                  key: ValueKey(vehicle.id),
+                  future: _odometers.putIfAbsent(
+                    vehicle.id,
+                    () => controller.currentOdometerForVehicle(vehicle.id),
+                  ),
                   builder: (context, snapshot) {
                     final label = snapshot.hasData
                         ? DTFormatters.odometer(

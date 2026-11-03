@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +13,8 @@ import '../../attachments/domain/attachment.dart';
 import '../../attachments/presentation/attachment_panel.dart';
 import '../../vehicles/domain/vehicle.dart';
 import '../domain/vehicle_document.dart';
+import '../domain/document_type.dart';
+import '../domain/vehicle_document_overview.dart';
 
 class DocumentDetailsScreen extends StatefulWidget {
   const DocumentDetailsScreen({required this.documentId, super.key});
@@ -23,6 +27,7 @@ class DocumentDetailsScreen extends StatefulWidget {
 
 class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
   Future<VehicleDocument?>? _documentFuture;
+  bool _actionPending = false;
 
   @override
   void initState() {
@@ -36,6 +41,21 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
     return FutureBuilder<VehicleDocument?>(
       future: _documentFuture,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Document')),
+            body: SafeArea(
+              child: Center(
+                child: DTLoadError(
+                  message: 'Could not load document.',
+                  onRetry: () => setState(() {
+                    _documentFuture = _load();
+                  }),
+                ),
+              ),
+            ),
+          );
+        }
         final document = snapshot.data;
         if (document == null &&
             snapshot.connectionState != ConnectionState.done) {
@@ -65,21 +85,29 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
               IconButton(
                 key: const Key('editDocumentButton'),
                 tooltip: 'Edit document',
-                onPressed: () async {
-                  await AppNavigation.openEditDocument(context, document);
-                  if (mounted) {
-                    await _refresh();
-                  }
-                },
+                onPressed: _actionPending
+                    ? null
+                    : () async {
+                        await AppNavigation.openEditDocument(context, document);
+                        if (mounted) {
+                          await _refresh();
+                        }
+                      },
                 icon: const Icon(Icons.edit_outlined),
               ),
               PopupMenuButton<_DocumentAction>(
                 tooltip: 'Document actions',
+                enabled: !_actionPending,
                 itemBuilder: (context) => [
                   if (!document.isArchived)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: _DocumentAction.renew,
-                      child: Text('Renew'),
+                      child: Text(
+                        !document.type.requiresDate &&
+                                document.expiryDate == null
+                            ? 'Replace'
+                            : 'Renew',
+                      ),
                     ),
                   if (!document.isArchived)
                     const PopupMenuItem(
@@ -129,41 +157,59 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
     setState(() {
       _documentFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } catch (_) {
+      /* The local FutureBuilder exposes Retry. */
+    }
   }
 
   Future<void> _handleAction(
     _DocumentAction action,
     VehicleDocument document,
   ) async {
-    switch (action) {
-      case _DocumentAction.renew:
-        final renewed = await AppNavigation.openRenewDocument(
-          context,
-          document,
+    if (_actionPending) return;
+    setState(() => _actionPending = true);
+    try {
+      switch (action) {
+        case _DocumentAction.renew:
+          final renewed = await AppNavigation.openRenewDocument(
+            context,
+            document,
+          );
+          if (!mounted) {
+            return;
+          }
+          if (renewed != null) {
+            setState(() {
+              _documentFuture = Future.value(renewed);
+            });
+          } else {
+            await _refresh();
+          }
+          break;
+        case _DocumentAction.archive:
+          await context.read<DriveTrackerController>().archiveDocument(
+            document.id,
+          );
+          if (mounted) {
+            await _refresh();
+          }
+          break;
+        case _DocumentAction.delete:
+          await _deletePermanently(document);
+          break;
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not update document. Try again.'),
+          ),
         );
-        if (!mounted) {
-          return;
-        }
-        if (renewed != null) {
-          setState(() {
-            _documentFuture = Future.value(renewed);
-          });
-        } else {
-          await _refresh();
-        }
-        break;
-      case _DocumentAction.archive:
-        await context.read<DriveTrackerController>().archiveDocument(
-          document.id,
-        );
-        if (mounted) {
-          await _refresh();
-        }
-        break;
-      case _DocumentAction.delete:
-        await _deletePermanently(document);
-        break;
+      }
+    } finally {
+      if (mounted) setState(() => _actionPending = false);
     }
   }
 
@@ -307,17 +353,27 @@ class _DetailsSection extends StatelessWidget {
           label: 'Vehicle',
           value: vehicle?.name ?? document.vehicleId,
         ),
+        if (document.type.requiresDate)
+          const _DetailRow(label: 'Information source', value: 'User-recorded'),
         _DetailRow(label: 'Category', value: document.category),
         _DetailRow(
-          label: 'Issue date',
+          label: document.type.issueLabel,
           value: _dateOrBlank(document.issueDate),
         ),
         _DetailRow(
-          label: 'Recorded expiry',
+          label: document.type == DocumentType.tax
+              ? 'Recorded due date'
+              : 'Recorded expiry',
           value: _dateOrBlank(document.expiryDate),
         ),
-        _DetailRow(label: 'Provider', value: document.provider),
-        _DetailRow(label: 'Reference', value: document.referenceNumber),
+        _DetailRow(
+          label: document.type.providerLabel,
+          value: document.provider,
+        ),
+        _DetailRow(
+          label: document.type.referenceLabel,
+          value: document.referenceNumber,
+        ),
         _DetailRow(label: 'Notes', value: document.notes),
         if (document.expiryDate != null)
           _DetailRow(
@@ -439,20 +495,8 @@ String _statusText(
   VehicleDocument document,
   DocumentStatus status,
   BuildContext context,
-) {
-  final days = document.daysUntilExpiry(
-    context.read<DriveTrackerController>().currentTime,
-  );
-  return switch (status) {
-    DocumentStatus.noExpiry => 'No expiry recorded',
-    DocumentStatus.valid when days != null => 'Expires in $days days',
-    DocumentStatus.valid => 'Recorded',
-    DocumentStatus.expiringSoon when days == 0 => 'Expires today',
-    DocumentStatus.expiringSoon when days == 1 => 'Expires tomorrow',
-    DocumentStatus.expiringSoon when days != null => 'Expires in $days days',
-    DocumentStatus.expiringSoon => 'Expiring soon',
-    DocumentStatus.expired when days == -1 => 'Expired yesterday',
-    DocumentStatus.expired when days != null => 'Expired ${-days} days ago',
-    DocumentStatus.expired => 'Expired',
-  };
-}
+) => documentStatusLabel(
+  document.type,
+  document.expiryDate,
+  context.read<DriveTrackerController>().currentTime,
+);

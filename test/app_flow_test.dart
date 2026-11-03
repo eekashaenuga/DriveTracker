@@ -1,3 +1,5 @@
+import 'package:drivetracker/features/daily_records/presentation/history_screen.dart';
+
 import 'dart:io';
 
 import 'package:drivetracker/app/app.dart';
@@ -459,6 +461,16 @@ void main() {
     await _waitForVehicleRestored(tester, services, weekend.id);
     await _pumpUntilFound(tester, find.text('25,100 mi'));
 
+    for (
+      var i = 0;
+      i < 300 && controller.selectedVehicle?.id != weekend.id;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 10));
+    }
     expect(controller.selectedVehicle?.id, weekend.id);
     expect(
       await tester.runAsync(() => services.vehicles.listArchived()),
@@ -1358,7 +1370,7 @@ void main() {
         matching: find.textContaining('8,000 mi remaining'),
       ),
     );
-    expect(find.text('All good'), findsWidgets);
+    expect(find.text('Upcoming'), findsWidgets);
 
     final reminders = await tester.runAsync(
       () => services.maintenanceItemService.remindersForVehicle(
@@ -1556,7 +1568,7 @@ void main() {
     final card = find.byKey(Key('documentCard_${document.id}'));
     await _pumpUntilFound(tester, card);
     expect(find.text('Insurance policy'), findsWidgets);
-    expect(find.textContaining('Expires in 5 days'), findsWidgets);
+    expect(find.textContaining('Expiring soon'), findsWidgets);
 
     await _tapAndPump(tester, card);
     await _pumpUntilFound(
@@ -1624,6 +1636,7 @@ void main() {
       tester,
       find.byKey(Key('documentReminder_${document.id}')),
     );
+    await _pumpUntilFound(tester, find.text('No active reminders'));
     expect(tester.takeException(), isNull);
   });
 
@@ -1703,7 +1716,7 @@ void main() {
       await _tapAndPump(tester, find.text('Insights').last);
       await _pumpUntilFound(
         tester,
-        find.byKey(const Key('insightsScreenList')),
+        find.byKey(const Key('insightsTotalSpendMetric')),
       );
 
       expect(
@@ -1713,10 +1726,11 @@ void main() {
         ),
         findsOneWidget,
       );
+      await _openInsightsSection(tester, 'Costs');
       expect(
         find.descendant(
           of: find.byKey(const Key('insightsDistanceMetric')),
-          matching: find.text('600 mi'),
+          matching: find.textContaining('600 mi'),
         ),
         findsOneWidget,
       );
@@ -1786,14 +1800,36 @@ void main() {
         tester,
         find.byKey(const Key('insightsBreakdown_cat_expense_parking')),
       );
-      await _pumpUntilFound(tester, find.textContaining('Parking · £12.00'));
+      await _pumpUntilFound(
+        tester,
+        find.byKey(const Key('insightsBreakdownDrilldownButton')),
+      );
       await _tapAndPump(
         tester,
         find.byKey(const Key('insightsBreakdownDrilldownButton')),
       );
-      await _pumpUntilFound(
-        tester,
+      await _pumpUntilFound(tester, find.byType(HistoryScreen));
+      final drillFilter = tester
+          .widget<HistoryScreen>(find.byType(HistoryScreen))
+          .initialFilter!;
+      expect(drillFilter.categoryId, 'cat_expense_parking');
+      expect(drillFilter.operatingCostsOnly, isTrue);
+      final matchingRows = await tester.runAsync(
+        () => controller.history(drillFilter),
+      );
+      expect(matchingRows!.map((r) => r.recordId), contains(expenseId));
+      await _pumpUntilFound(tester, find.byKey(const Key('historyLoaded')));
+      await tester.scrollUntilVisible(
         find.byKey(Key('historyActivity_expense_$expenseId')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('historyList')),
+              matching: find.byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              ),
+            )
+            .first,
       );
 
       expect(find.text('History'), findsWidgets);
@@ -1846,20 +1882,28 @@ void main() {
     await tester.runAsync(() => controller.setThemeMode(ThemeMode.dark));
     await tester.pump();
     await _tapAndPump(tester, find.text('Insights').last);
-    await _pumpUntilFound(tester, find.byKey(const Key('insightsScreenList')));
+    await _pumpUntilFound(
+      tester,
+      find.byKey(const Key('insightsTotalSpendMetric')),
+    );
 
     await _selectDropdownItem(
       tester,
       field: find.byKey(const Key('insightsVehicleSelector')),
-      label: 'All vehicles',
+      label: 'All active vehicles',
     );
+    await _pumpUntilFound(
+      tester,
+      find.byKey(const Key('insightsTotalSpendMetric')),
+    );
+    await _openInsightsSection(tester, 'Costs');
     await _pumpUntilFound(
       tester,
       find.text('Select one vehicle for distance-based metrics.'),
     );
     expect(
       find.descendant(
-        of: find.byKey(const Key('insightsTotalSpendMetric')),
+        of: find.byKey(const Key('insightsCostsTotalMetric')),
         matching: find.text('£70.00'),
       ),
       findsOneWidget,
@@ -1891,8 +1935,17 @@ void main() {
       tester,
       find.byKey(const Key('insightsCustomRangePicker')),
     );
-    expect(find.text('4 Sep 2026'), findsOneWidget);
-    await _pumpUntilFound(tester, find.byKey(const Key('insightsScreenList')));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('insightsCustomRangeButton')),
+        matching: find.text('4 Sep 2026'),
+      ),
+      findsOneWidget,
+    );
+    await _pumpUntilFound(
+      tester,
+      find.byKey(const Key('insightsTotalSpendMetric')),
+    );
 
     await _tapInsightsCustomRangeButton(tester);
     await _pumpUntilFound(
@@ -1904,7 +1957,13 @@ void main() {
       tester,
       find.byKey(const Key('insightsCustomRangePicker')),
     );
-    expect(find.text('4 Sep 2026'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('insightsCustomRangeButton')),
+        matching: find.text('4 Sep 2026'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1984,11 +2043,14 @@ void main() {
     await tester.runAsync(() => controller.setThemeMode(ThemeMode.dark));
     await tester.pump();
     await _tapAndPump(tester, find.text('Insights').last);
-    await _pumpUntilFound(tester, find.byKey(const Key('insightsScreenList')));
+    await _pumpUntilFound(
+      tester,
+      find.byKey(const Key('insightsTotalSpendMetric')),
+    );
 
     expect(find.byKey(const Key('insightsTotalSpendMetric')), findsOneWidget);
+    await _openInsightsSection(tester, 'Costs');
     expect(find.byKey(const Key('insightsDistanceMetric')), findsOneWidget);
-    expect(find.byKey(const Key('insightsFuelEconomyMetric')), findsOneWidget);
     expect(
       find.byKey(const Key('insightsCostPerDistanceMetric')),
       findsOneWidget,
@@ -2011,6 +2073,10 @@ void main() {
       findsOneWidget,
     );
 
+    await _openInsightsSection(tester, 'Fuel');
+    expect(find.byKey(const Key('insightsFuelEconomyMetric')), findsOneWidget);
+    await _scrollUntilFound(tester, find.text('Economy'));
+    await _tapAndPump(tester, find.text('Economy'));
     await _scrollUntilFound(
       tester,
       find.byKey(const Key('insightsFuelEconomyChart')),
@@ -2024,6 +2090,8 @@ void main() {
       findsOneWidget,
     );
 
+    await _scrollUntilFound(tester, find.text('Price'));
+    await _tapAndPump(tester, find.text('Price'));
     await _scrollUntilFound(
       tester,
       find.byKey(const Key('insightsFuelPriceChart')),
@@ -2037,15 +2105,9 @@ void main() {
       findsOneWidget,
     );
 
-    await _scrollUntilFound(
-      tester,
-      find.byKey(const Key('insightsMileagePanel')),
-    );
-    await _tapAndPump(tester, find.byKey(const Key('insightsMileagePoint_0')));
-    expect(
-      find.byKey(const Key('insightsSelectedMileagePoint')),
-      findsOneWidget,
-    );
+    await _scrollUntilFound(tester, find.text('Coverage & details'));
+    await _tapAndPump(tester, find.text('Coverage & details'));
+    expect(find.textContaining('No mileage is interpolated'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -2110,24 +2172,24 @@ void main() {
       tester,
       find.descendant(
         of: find.byKey(const Key('historyFilterField')),
-        matching: find.text('Expense'),
+        matching: find.text('Expenses'),
       ),
     );
-    await _tapAndPump(
-      tester,
-      find.byKey(const Key('historyCustomRangeButton')),
-    );
+    await _tapAndPump(tester, find.byKey(const Key('historyDateButton')));
+    await _tapAndPump(tester, find.text('Custom').last);
     await _pumpUntilFound(
       tester,
       find.byKey(const Key('historyCustomRangePicker')),
     );
     await _selectDatePickerRange(tester, startDay: 5, endDay: 5);
     await _pumpUntilFound(tester, find.text('5 Sep 2026'));
+    await _tapAndPump(tester, find.text('Filters'));
     await _selectDropdownItem(
       tester,
       field: find.byKey(const Key('historyCategoryFilterField')),
       label: 'Parking',
     );
+    await _tapAndPump(tester, find.text('Apply filters'));
     await tester.enterText(
       find.byKey(const Key('historySearchField')),
       'airport',
@@ -2217,7 +2279,7 @@ void main() {
       find.byKey(const Key('categoryNameField')),
       '  Warranty Cover  ',
     );
-    await _tapAndPump(tester, find.byKey(const Key('addCategoryButton')));
+    await _tapAndRunAsync(tester, find.byKey(const Key('addCategoryButton')));
     await _pumpUntilGone(tester, find.text('New expense category'));
     await _pumpUntilFound(tester, find.text('Warranty Cover'));
 
@@ -2431,6 +2493,15 @@ Future<void> _selectDatePickerRange(
 }
 
 Future<void> _tapInsightsCustomRangeButton(WidgetTester tester) async {
+  if (find.byKey(const Key('insightsDetailContext')).evaluate().isNotEmpty) {
+    await tester.tap(find.byType(BackButton).hitTestable().last);
+    await tester.pumpAndSettle();
+  }
+  await tester.drag(
+    find.byKey(const Key('insightsScreenList')),
+    const Offset(0, 5000),
+  );
+  await tester.pumpAndSettle();
   final customRangeButton = find.byKey(const Key('insightsCustomRangeButton'));
   await _pumpUntilFound(tester, customRangeButton);
   await tester.ensureVisible(customRangeButton);
@@ -2895,4 +2966,21 @@ RefuelDraft _refuelDraft(
     isFullTank: true,
     missedPreviousRefuel: false,
   );
+}
+
+Future<void> _openInsightsSection(WidgetTester t, String title) async {
+  if (find.byKey(const Key('insightsDetailContext')).evaluate().isNotEmpty) {
+    await t.tap(find.byType(BackButton).hitTestable().last);
+    await t.pumpAndSettle();
+  }
+  final card = find.byKey(Key('insights${title}Section'));
+  await t.ensureVisible(card);
+  await t.pumpAndSettle();
+  await _tapAndPump(t, card);
+  await _pumpUntilFound(t, find.byKey(const Key('insightsDetailContext')));
+  if (title == 'Costs') {
+    await t.ensureVisible(find.text('Distance & coverage'));
+    await t.pumpAndSettle();
+    await _tapAndPump(t, find.text('Distance & coverage'));
+  }
 }

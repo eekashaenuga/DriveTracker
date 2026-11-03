@@ -27,53 +27,82 @@ class DTActivityRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: DTSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          DTCategoryIcon(icon: icon, color: accent),
-          const SizedBox(width: DTSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stack =
+              trailing != null &&
+              (constraints.maxWidth < 360 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 20);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              DTCategoryIcon(icon: icon, color: accent),
+              const SizedBox(width: DTSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: stack ? null : 2,
+                      overflow: stack
+                          ? TextOverflow.clip
+                          : TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: DTSpacing.xs),
+                    Text(
+                      subtitle,
+                      maxLines: stack ? null : 2,
+                      overflow: stack
+                          ? TextOverflow.clip
+                          : TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (stack)
+                      Padding(
+                        padding: const EdgeInsets.only(top: DTSpacing.sm),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: DefaultTextStyle.merge(
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                            child: trailing!,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: DTSpacing.xs),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+              ),
+              if (trailing != null && !stack) ...[
+                const SizedBox(width: DTSpacing.md),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 82,
+                    maxWidth: 124,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: DefaultTextStyle.merge(
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                      child: trailing!,
+                    ),
                   ),
                 ),
               ],
-            ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: DTSpacing.md),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 82, maxWidth: 124),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: DefaultTextStyle.merge(
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                  child: trailing!,
-                ),
-              ),
-            ),
-          ],
-        ],
+            ],
+          );
+        },
       ),
     );
   }
