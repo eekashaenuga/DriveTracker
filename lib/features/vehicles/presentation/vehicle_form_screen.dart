@@ -113,21 +113,26 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit vehicle' : 'Add vehicle')),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.sm,
-            DTSpacing.lg,
-            DTSpacing.lg,
-          ),
-          child: DTPrimaryButton(
-            key: const Key('saveVehicleButton'),
-            label: _isEditing ? 'Save vehicle' : 'Add vehicle',
-            icon: _isEditing ? Icons.check_rounded : Icons.add_rounded,
-            isLoading: controller.isBusy,
-            onPressed: controller.isBusy ? null : _save,
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DTSpacing.lg,
+              DTSpacing.sm,
+              DTSpacing.lg,
+              DTSpacing.lg,
+            ),
+            child: DTPrimaryButton(
+              key: const Key('saveVehicleButton'),
+              label: _isEditing ? 'Save vehicle' : 'Add vehicle',
+              icon: _isEditing ? Icons.check_rounded : Icons.add_rounded,
+              isLoading: controller.isBusy,
+              onPressed: controller.isBusy ? null : _save,
+            ),
           ),
         ),
       ),

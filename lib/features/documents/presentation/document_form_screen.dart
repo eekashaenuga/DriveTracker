@@ -105,23 +105,28 @@ class _DocumentFormScreenState extends State<DocumentFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_title)),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.sm,
-            DTSpacing.lg,
-            DTSpacing.lg,
-          ),
-          child: DTPrimaryButton(
-            key: const Key('saveDocumentButton'),
-            label: _isRenewing
-                ? (_replace ? 'Save replacement' : 'Save renewal')
-                : 'Save document',
-            icon: Icons.check_rounded,
-            isLoading: controller.isBusy,
-            onPressed: controller.isBusy ? null : _save,
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DTSpacing.lg,
+              DTSpacing.sm,
+              DTSpacing.lg,
+              DTSpacing.lg,
+            ),
+            child: DTPrimaryButton(
+              key: const Key('saveDocumentButton'),
+              label: _isRenewing
+                  ? (_replace ? 'Save replacement' : 'Save renewal')
+                  : 'Save document',
+              icon: Icons.check_rounded,
+              isLoading: controller.isBusy,
+              onPressed: controller.isBusy ? null : _save,
+            ),
           ),
         ),
       ),
@@ -157,7 +162,7 @@ class _DocumentFormScreenState extends State<DocumentFormScreen> {
               Text(
                 'Category',
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: DTSpacing.sm),
@@ -209,7 +214,7 @@ class _DocumentFormScreenState extends State<DocumentFormScreen> {
               Text(
                 'Dates',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: DTSpacing.md),
@@ -260,7 +265,7 @@ class _DocumentFormScreenState extends State<DocumentFormScreen> {
               Text(
                 'Optional details',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: DTSpacing.md),

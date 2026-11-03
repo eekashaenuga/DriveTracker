@@ -21,13 +21,24 @@ class DTPrimaryButton extends StatelessWidget {
             dimension: 20,
             child: CircularProgressIndicator(strokeWidth: 2.4),
           )
-        : Text(label, overflow: TextOverflow.ellipsis);
+        : Text(label, textAlign: TextAlign.center);
 
     if (icon == null || isLoading) {
-      return FilledButton(
+      final button = FilledButton(
         onPressed: isLoading ? null : onPressed,
         child: child,
       );
+      return isLoading
+          ? Semantics(
+              button: true,
+              label: label,
+              value: 'In progress',
+              enabled: false,
+              liveRegion: true,
+              excludeSemantics: true,
+              child: button,
+            )
+          : button;
     }
 
     return FilledButton.icon(

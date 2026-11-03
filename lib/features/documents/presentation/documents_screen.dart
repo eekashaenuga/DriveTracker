@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -89,6 +91,19 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             key: ValueKey(vehicle.id),
             future: _documentsFuture,
             builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: DTLoadError(
+                    message: 'Could not load documents.',
+                    onRetry: () => setState(() {
+                      _documentsFuture = controller.documentsForVehicle(
+                        vehicle.id,
+                        includeArchived: true,
+                      );
+                    }),
+                  ),
+                );
+              }
               final documents = snapshot.data;
               if (documents == null) {
                 return const Center(child: CircularProgressIndicator());
@@ -163,7 +178,11 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     setState(() {
       _documentsFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } catch (_) {
+      /* The local FutureBuilder exposes Retry. */
+    }
   }
 }
 
@@ -363,8 +382,12 @@ class _DocumentCard extends StatelessWidget {
       document.referenceNumber,
       if (document.expiryDate != null)
         'Recorded ${document.type == DocumentType.tax ? 'due date' : 'expiry'}: ${compactDate(document.expiryDate!)}'
+      else if (document.type.requiresDate)
+        document.type == DocumentType.tax
+            ? 'No due date recorded'
+            : 'No expiry date recorded'
       else
-        'No expiry recorded',
+        'No expiry date required',
     ];
     return parts
         .where((part) => part != null && part.trim().isNotEmpty)
@@ -372,25 +395,48 @@ class _DocumentCard extends StatelessWidget {
   }
 }
 
-class _AttachmentCount extends StatelessWidget {
+class _AttachmentCount extends StatefulWidget {
   const _AttachmentCount({required this.documentId});
 
   final String documentId;
 
   @override
+  State<_AttachmentCount> createState() => _AttachmentCountState();
+}
+
+class _AttachmentCountState extends State<_AttachmentCount> {
+  Future<List<Attachment>>? _future;
+  String? _documentId;
+  int? _revision;
+  @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Attachment>>(
-      future: context.read<DriveTrackerController>().attachmentsForParent(
+    final controller = context.watch<DriveTrackerController>();
+    if (_future == null ||
+        _documentId != widget.documentId ||
+        _revision != controller.dataRevision) {
+      _documentId = widget.documentId;
+      _revision = controller.dataRevision;
+      _future = controller.attachmentsForParent(
         AttachmentParentType.document,
-        documentId,
-      ),
+        widget.documentId,
+      );
+    }
+    return FutureBuilder<List<Attachment>>(
+      key: ValueKey(widget.documentId),
+      future: _future,
       builder: (context, snapshot) {
-        final count = snapshot.data?.length ?? 0;
+        final count = snapshot.data?.length;
         return _InfoChip(
           icon: count == 0
               ? Icons.attach_file_rounded
               : Icons.attachment_rounded,
-          label: count == 1 ? '1 attachment' : '$count attachments',
+          label: snapshot.hasError
+              ? 'Attachment count unavailable'
+              : count == null
+              ? 'Loading attachment count…'
+              : count == 1
+              ? '1 attachment'
+              : '$count attachments',
         );
       },
     );

@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -65,7 +67,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
               Text(
                 vehicle.name,
                 style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w900),
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: DTSpacing.xs),
               Text(
@@ -90,6 +92,15 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
               FutureBuilder<List<MaintenanceReminder>>(
                 future: _remindersFuture,
                 builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return DTLoadError(
+                      message: 'Could not load maintenance.',
+                      onRetry: () => setState(() {
+                        _remindersFuture = controller
+                            .maintenanceRemindersForSelectedVehicle();
+                      }),
+                    );
+                  }
                   final reminders = snapshot.data;
                   if (reminders == null) {
                     return const Padding(
@@ -136,7 +147,11 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     setState(() {
       _remindersFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } catch (_) {
+      /* The local FutureBuilder exposes Retry. */
+    }
   }
 }
 

@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -37,6 +39,16 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
         child: FutureBuilder<DataStorageSummary>(
           future: summaryFuture,
           builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: DTLoadError(
+                  message: 'Could not load storage information.',
+                  onRetry: () => setState(() {
+                    _summaryFuture = _loadSummary();
+                  }),
+                ),
+              );
+            }
             final summary = snapshot.data;
             if (summary == null) {
               return const Center(child: CircularProgressIndicator());
@@ -133,7 +145,11 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     setState(() {
       _summaryFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } catch (_) {
+      /* The local FutureBuilder exposes Retry. */
+    }
   }
 
   Future<void> _createBackup() {
@@ -269,7 +285,7 @@ class _ActionPanel extends StatelessWidget {
                     Text(
                       title,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: DTSpacing.xs),
@@ -404,7 +420,7 @@ class _StorageRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -416,7 +432,7 @@ class _StorageRow extends StatelessWidget {
                 child: Text(
                   value,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,6 +27,7 @@ class DocumentDetailsScreen extends StatefulWidget {
 
 class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
   Future<VehicleDocument?>? _documentFuture;
+  bool _actionPending = false;
 
   @override
   void initState() {
@@ -38,6 +41,21 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
     return FutureBuilder<VehicleDocument?>(
       future: _documentFuture,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Document')),
+            body: SafeArea(
+              child: Center(
+                child: DTLoadError(
+                  message: 'Could not load document.',
+                  onRetry: () => setState(() {
+                    _documentFuture = _load();
+                  }),
+                ),
+              ),
+            ),
+          );
+        }
         final document = snapshot.data;
         if (document == null &&
             snapshot.connectionState != ConnectionState.done) {
@@ -67,16 +85,19 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
               IconButton(
                 key: const Key('editDocumentButton'),
                 tooltip: 'Edit document',
-                onPressed: () async {
-                  await AppNavigation.openEditDocument(context, document);
-                  if (mounted) {
-                    await _refresh();
-                  }
-                },
+                onPressed: _actionPending
+                    ? null
+                    : () async {
+                        await AppNavigation.openEditDocument(context, document);
+                        if (mounted) {
+                          await _refresh();
+                        }
+                      },
                 icon: const Icon(Icons.edit_outlined),
               ),
               PopupMenuButton<_DocumentAction>(
                 tooltip: 'Document actions',
+                enabled: !_actionPending,
                 itemBuilder: (context) => [
                   if (!document.isArchived)
                     PopupMenuItem(
@@ -136,41 +157,59 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
     setState(() {
       _documentFuture = future;
     });
-    await future;
+    try {
+      await future;
+    } catch (_) {
+      /* The local FutureBuilder exposes Retry. */
+    }
   }
 
   Future<void> _handleAction(
     _DocumentAction action,
     VehicleDocument document,
   ) async {
-    switch (action) {
-      case _DocumentAction.renew:
-        final renewed = await AppNavigation.openRenewDocument(
-          context,
-          document,
+    if (_actionPending) return;
+    setState(() => _actionPending = true);
+    try {
+      switch (action) {
+        case _DocumentAction.renew:
+          final renewed = await AppNavigation.openRenewDocument(
+            context,
+            document,
+          );
+          if (!mounted) {
+            return;
+          }
+          if (renewed != null) {
+            setState(() {
+              _documentFuture = Future.value(renewed);
+            });
+          } else {
+            await _refresh();
+          }
+          break;
+        case _DocumentAction.archive:
+          await context.read<DriveTrackerController>().archiveDocument(
+            document.id,
+          );
+          if (mounted) {
+            await _refresh();
+          }
+          break;
+        case _DocumentAction.delete:
+          await _deletePermanently(document);
+          break;
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not update document. Try again.'),
+          ),
         );
-        if (!mounted) {
-          return;
-        }
-        if (renewed != null) {
-          setState(() {
-            _documentFuture = Future.value(renewed);
-          });
-        } else {
-          await _refresh();
-        }
-        break;
-      case _DocumentAction.archive:
-        await context.read<DriveTrackerController>().archiveDocument(
-          document.id,
-        );
-        if (mounted) {
-          await _refresh();
-        }
-        break;
-      case _DocumentAction.delete:
-        await _deletePermanently(document);
-        break;
+      }
+    } finally {
+      if (mounted) setState(() => _actionPending = false);
     }
   }
 

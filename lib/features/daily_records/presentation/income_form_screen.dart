@@ -1,3 +1,4 @@
+import '../../../shared/widgets/dt_load_error.dart';
 import 'income_activity_fields.dart';
 import '../domain/expense.dart';
 
@@ -106,37 +107,42 @@ class _IncomeFormScreenState extends State<IncomeFormScreen> {
     final currencySymbol = MoneyAmount.defaultCurrency.symbol;
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit income' : 'Add income')),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.sm,
-            DTSpacing.lg,
-            DTSpacing.lg,
-          ),
-          child: Row(
-            children: [
-              if (_isEditing) ...[
-                IconButton.filledTonal(
-                  tooltip: 'Delete income',
-                  onPressed: (controller.isBusy || _saving) ? null : _delete,
-                  icon: const Icon(Icons.delete_outline_rounded),
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DTSpacing.lg,
+              DTSpacing.sm,
+              DTSpacing.lg,
+              DTSpacing.lg,
+            ),
+            child: Row(
+              children: [
+                if (_isEditing) ...[
+                  IconButton.filledTonal(
+                    tooltip: 'Delete income',
+                    onPressed: (controller.isBusy || _saving) ? null : _delete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
+                  const SizedBox(width: DTSpacing.md),
+                ],
+                Expanded(
+                  child: DTPrimaryButton(
+                    key: const Key('saveIncomeButton'),
+                    label: 'Save income',
+                    icon: Icons.check_rounded,
+                    isLoading: controller.isBusy || _saving,
+                    onPressed: (controller.isBusy || _saving)
+                        ? null
+                        : () => _save(),
+                  ),
                 ),
-                const SizedBox(width: DTSpacing.md),
               ],
-              Expanded(
-                child: DTPrimaryButton(
-                  key: const Key('saveIncomeButton'),
-                  label: 'Save income',
-                  icon: Icons.check_rounded,
-                  isLoading: controller.isBusy || _saving,
-                  onPressed: (controller.isBusy || _saving)
-                      ? null
-                      : () => _save(),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -185,6 +191,14 @@ class _IncomeFormScreenState extends State<IncomeFormScreen> {
                 FutureBuilder<List<RecordCategory>>(
                   future: _categoriesFuture,
                   builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return DTLoadError(
+                        message: 'Could not load categories.',
+                        onRetry: () => setState(() {
+                          _categoriesFuture = _loadCategories();
+                        }),
+                      );
+                    }
                     final categories =
                         snapshot.data ?? const <RecordCategory>[];
                     if (snapshot.connectionState != ConnectionState.done &&

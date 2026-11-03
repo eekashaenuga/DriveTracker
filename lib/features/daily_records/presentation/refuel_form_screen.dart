@@ -137,35 +137,40 @@ class _RefuelFormScreenState extends State<RefuelFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit refuel' : 'Add refuel')),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.sm,
-            DTSpacing.lg,
-            DTSpacing.lg,
-          ),
-          child: Row(
-            children: [
-              if (_isEditing) ...[
-                IconButton.filledTonal(
-                  tooltip: 'Delete refuel',
-                  onPressed: controller.isBusy ? null : _delete,
-                  icon: const Icon(Icons.delete_outline_rounded),
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DTSpacing.lg,
+              DTSpacing.sm,
+              DTSpacing.lg,
+              DTSpacing.lg,
+            ),
+            child: Row(
+              children: [
+                if (_isEditing) ...[
+                  IconButton.filledTonal(
+                    tooltip: 'Delete refuel',
+                    onPressed: controller.isBusy ? null : _delete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
+                  const SizedBox(width: DTSpacing.md),
+                ],
+                Expanded(
+                  child: DTPrimaryButton(
+                    key: const Key('saveRefuelButton'),
+                    label: _isEditing ? 'Save refuel' : 'Save refuel',
+                    icon: Icons.check_rounded,
+                    isLoading: controller.isBusy,
+                    onPressed: controller.isBusy ? null : () => _save(),
+                  ),
                 ),
-                const SizedBox(width: DTSpacing.md),
               ],
-              Expanded(
-                child: DTPrimaryButton(
-                  key: const Key('saveRefuelButton'),
-                  label: _isEditing ? 'Save refuel' : 'Save refuel',
-                  icon: Icons.check_rounded,
-                  isLoading: controller.isBusy,
-                  onPressed: controller.isBusy ? null : () => _save(),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -442,6 +447,29 @@ class _RefuelFormScreenState extends State<RefuelFormScreen> {
     setState(() => _formError = null);
 
     if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    // Off-screen lazy form fields may not be registered with FormState.
+    // Reuse their presentation validators before reading required values.
+    final error = <String?>[
+      if (_vehicleId == null) 'Select a vehicle.',
+      _validateRequiredOdometer(_odometerController.text),
+      _validatePositive(
+        MoneyAmount.parseMinor(_totalCostController.text),
+        'Total cost',
+      ),
+      _validatePositive(
+        FuelNumbers.parseLitresToMillilitres(_volumeController.text),
+        'Volume',
+      ),
+      _validatePositive(
+        _parseUnitPrice(_unitPriceController.text),
+        'Unit price',
+      ),
+    ].whereType<String>().firstOrNull;
+    if (error != null) {
+      setState(() => _formError = error);
       return;
     }
 

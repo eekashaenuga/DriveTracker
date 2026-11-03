@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -56,6 +58,7 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   late DateTime _eventDateTime;
   Future<List<MaintenanceItem>>? _itemsFuture;
   String? _formError;
+  bool _deleting = false;
   bool _didDefaultFromController = false;
 
   bool get _isEditing => widget.service != null;
@@ -149,36 +152,43 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Edit service' : 'Add service')),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.sm,
-            DTSpacing.lg,
-            DTSpacing.lg,
-          ),
-          child: Row(
-            children: [
-              if (_isEditing) ...[
-                IconButton.filledTonal(
-                  key: const Key('deleteServiceButton'),
-                  tooltip: 'Delete service',
-                  onPressed: controller.isBusy ? null : _delete,
-                  icon: const Icon(Icons.delete_outline_rounded),
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DTSpacing.lg,
+              DTSpacing.sm,
+              DTSpacing.lg,
+              DTSpacing.lg,
+            ),
+            child: Row(
+              children: [
+                if (_isEditing) ...[
+                  IconButton.filledTonal(
+                    key: const Key('deleteServiceButton'),
+                    tooltip: 'Delete service',
+                    onPressed: controller.isBusy || _deleting ? null : _delete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
+                  const SizedBox(width: DTSpacing.md),
+                ],
+                Expanded(
+                  child: DTPrimaryButton(
+                    key: const Key('saveServiceButton'),
+                    label: _isEditing ? 'Save service' : 'Save service',
+                    icon: Icons.check_rounded,
+                    isLoading: controller.isBusy,
+                    onPressed: controller.isBusy || _deleting
+                        ? null
+                        : () => _save(),
+                  ),
                 ),
-                const SizedBox(width: DTSpacing.md),
               ],
-              Expanded(
-                child: DTPrimaryButton(
-                  key: const Key('saveServiceButton'),
-                  label: _isEditing ? 'Save service' : 'Save service',
-                  icon: Icons.check_rounded,
-                  isLoading: controller.isBusy,
-                  onPressed: controller.isBusy ? null : () => _save(),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -297,6 +307,14 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
                   FutureBuilder<List<MaintenanceItem>>(
                     future: _itemsFuture,
                     builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return DTLoadError(
+                          message: 'Could not load service items.',
+                          onRetry: () => setState(() {
+                            _itemsFuture = _loadMaintenanceItems();
+                          }),
+                        );
+                      }
                       final items = snapshot.data;
                       if (items == null) {
                         return const Padding(
@@ -479,25 +497,26 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
       return;
     }
 
-    final maintenanceItems = await context
-        .read<DriveTrackerController>()
-        .maintenanceItemsForVehicle(vehicleId, includeArchived: _isEditing);
-    if (!mounted) {
-      return;
-    }
-
-    final draft = ServiceRecordDraft(
-      vehicleId: vehicleId,
-      eventDateTime: _eventDateTime,
-      odometer: _parseInt(_odometerController.text),
-      totalCostMinor: _parseMoneyAllowingBlank(_totalCostController.text) ?? -1,
-      garage: _garageController.text,
-      notes: _notesController.text,
-      isBaseline: widget.service?.record.isBaseline ?? false,
-      items: _buildServiceItems(maintenanceItems),
-    );
-
     try {
+      final maintenanceItems = await context
+          .read<DriveTrackerController>()
+          .maintenanceItemsForVehicle(vehicleId, includeArchived: _isEditing);
+      if (!mounted) {
+        return;
+      }
+
+      final draft = ServiceRecordDraft(
+        vehicleId: vehicleId,
+        eventDateTime: _eventDateTime,
+        odometer: _parseInt(_odometerController.text),
+        totalCostMinor:
+            _parseMoneyAllowingBlank(_totalCostController.text) ?? -1,
+        garage: _garageController.text,
+        notes: _notesController.text,
+        isBaseline: widget.service?.record.isBaseline ?? false,
+        items: _buildServiceItems(maintenanceItems),
+      );
+
       final controller = context.read<DriveTrackerController>();
       if (_isEditing) {
         await controller.updateServiceRecord(
@@ -543,38 +562,50 @@ class _ServiceFormScreenState extends State<ServiceFormScreen> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete service?'),
-        content: const Text(
-          'This removes the service and its linked odometer entry.',
+    if (_deleting) return;
+    setState(() => _deleting = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Delete service?'),
+          content: const Text(
+            'This removes the service and its linked odometer entry.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('confirmDeleteServiceButton'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('confirmDeleteServiceButton'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) {
-      return;
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+      await context.read<DriveTrackerController>().deleteServiceRecord(
+        widget.service!.record.id,
+      );
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Service deleted.')));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not delete service. Try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
-    await context.read<DriveTrackerController>().deleteServiceRecord(
-      widget.service!.record.id,
-    );
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Service deleted.')));
   }
 
   List<ServiceItemDraft> _buildServiceItems(

@@ -1,3 +1,5 @@
+import '../../../shared/widgets/dt_load_error.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -29,20 +31,36 @@ class _MaintenanceItemDetailsScreenState
     extends State<MaintenanceItemDetailsScreen> {
   Future<_MaintenanceItemDetailData?>? _detailFuture;
   String? _loadedVehicleId;
+  int? _loadedRevision;
+  bool _archiving = false;
 
   @override
   Widget build(BuildContext context) {
-    final selectedVehicleId = context
-        .watch<DriveTrackerController>()
-        .selectedVehicle
-        ?.id;
-    if (_detailFuture == null || _loadedVehicleId != selectedVehicleId) {
+    final controller = context.watch<DriveTrackerController>();
+    final selectedVehicleId = controller.selectedVehicle?.id;
+    if (_detailFuture == null ||
+        _loadedVehicleId != selectedVehicleId ||
+        _loadedRevision != controller.dataRevision) {
+      _loadedRevision = controller.dataRevision;
       _loadedVehicleId = selectedVehicleId;
       _detailFuture = _load();
     }
     return FutureBuilder<_MaintenanceItemDetailData?>(
       future: _detailFuture,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: const _DetailsAppBar(title: 'Maintenance'),
+            body: SafeArea(
+              child: Center(
+                child: DTLoadError(
+                  message: 'Could not load maintenance item.',
+                  onRetry: _refresh,
+                ),
+              ),
+            ),
+          );
+        }
         final data = snapshot.data;
         if (data == null) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -126,7 +144,9 @@ class _MaintenanceItemDetailsScreenState
                 const SizedBox(height: DTSpacing.md),
                 OutlinedButton.icon(
                   key: const Key('archiveMaintenanceItemButton'),
-                  onPressed: data.item.isArchived ? null : _archive,
+                  onPressed: data.item.isArchived || _archiving
+                      ? null
+                      : _archive,
                   icon: const Icon(Icons.archive_outlined),
                   label: const Text('Archive item'),
                 ),
@@ -253,38 +273,52 @@ class _MaintenanceItemDetailsScreenState
   }
 
   Future<void> _archive() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Archive item?'),
-        content: const Text(
-          'Service history is preserved, but the item is removed from active reminders.',
+    if (_archiving) return;
+    setState(() => _archiving = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Archive item?'),
+          content: const Text(
+            'Service history is preserved, but the item is removed from active reminders.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('confirmArchiveMaintenanceItemButton'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Archive'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+      await context.read<DriveTrackerController>().archiveMaintenanceItem(
+        widget.itemId,
+      );
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Maintenance archived.')));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not archive maintenance item. Try again.'),
           ),
-          FilledButton(
-            key: const Key('confirmArchiveMaintenanceItemButton'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Archive'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) {
-      return;
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _archiving = false);
     }
-    await context.read<DriveTrackerController>().archiveMaintenanceItem(
-      widget.itemId,
-    );
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Maintenance archived.')));
   }
 }
 

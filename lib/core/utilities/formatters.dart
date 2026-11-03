@@ -46,8 +46,9 @@ class DTFormatters {
   static String activityDateTime(DateTime value, {DateTime? now}) {
     final local = value.toLocal();
     final localNow = (now ?? DateTime.now()).toLocal();
-    final eventDay = DateTime(local.year, local.month, local.day);
-    final today = DateTime(localNow.year, localNow.month, localNow.day);
+    // Calendar ordinals avoid 23/25-hour local days at DST boundaries.
+    final eventDay = DateTime.utc(local.year, local.month, local.day);
+    final today = DateTime.utc(localNow.year, localNow.month, localNow.day);
     final dayDifference = today.difference(eventDay).inDays;
     return switch (dayDifference) {
       0 => 'Today, ${_twelveHourTime(local)}',

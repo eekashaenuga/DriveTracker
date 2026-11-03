@@ -35,68 +35,96 @@ class DTVehicleCard extends StatelessWidget {
         borderRadius: DTRadii.cardRadius,
         child: Padding(
           padding: const EdgeInsets.all(DTSpacing.lg),
-          child: Row(
-            children: [
-              DTCategoryIcon(
-                icon: Icons.directions_car_rounded,
-                color: isSelected
-                    ? theme.colorScheme.primary
-                    : DTAccents.odometer(context),
-              ),
-              const SizedBox(width: DTSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stack =
+                  constraints.maxWidth < 360 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 20;
+              return Row(
+                children: [
+                  DTCategoryIcon(
+                    icon: Icons.directions_car_rounded,
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : DTAccents.odometer(context),
+                  ),
+                  const SizedBox(width: DTSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            vehicle.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                vehicle.name,
+                                maxLines: stack ? null : 1,
+                                overflow: stack
+                                    ? TextOverflow.clip
+                                    : TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (isSelected && !stack) ...[
+                              const SizedBox(width: DTSpacing.sm),
+                              DTStatusBadge(
+                                label: 'Selected',
+                                color: theme.colorScheme.primary,
+                                icon: Icons.check_circle_rounded,
+                                compact: true,
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (isSelected && stack)
+                          Padding(
+                            padding: const EdgeInsets.only(top: DTSpacing.xs),
+                            child: DTStatusBadge(
+                              label: 'Selected',
+                              color: theme.colorScheme.primary,
+                              icon: Icons.check_circle_rounded,
+                              compact: true,
                             ),
                           ),
-                        ),
-                        if (isSelected) ...[
-                          const SizedBox(width: DTSpacing.sm),
-                          DTStatusBadge(
-                            label: 'Selected',
-                            color: theme.colorScheme.primary,
-                            icon: Icons.check_circle_rounded,
-                            compact: true,
+                        const SizedBox(height: DTSpacing.xs),
+                        Text(
+                          vehicle.description,
+                          maxLines: stack ? null : 1,
+                          overflow: stack
+                              ? TextOverflow.clip
+                              : TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ],
+                        ),
+                        const SizedBox(height: DTSpacing.xs),
+                        Text(
+                          currentOdometerLabel ?? vehicle.registrationLabel,
+                          maxLines: stack ? null : 1,
+                          overflow: stack
+                              ? TextOverflow.clip
+                              : TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (trailing != null && stack)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: trailing!,
+                          ),
                       ],
                     ),
-                    const SizedBox(height: DTSpacing.xs),
-                    Text(
-                      vehicle.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: DTSpacing.xs),
-                    Text(
-                      currentOdometerLabel ?? vehicle.registrationLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                  ),
+                  if (trailing != null && !stack) ...[
+                    const SizedBox(width: DTSpacing.sm),
+                    trailing!,
                   ],
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: DTSpacing.sm),
-                trailing!,
-              ],
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
