@@ -18,6 +18,28 @@ class FuelEconomyInterval {
   final double ukMpg;
 }
 
+/// What Home's "Last full-to-full" card needs, from a bounded refuel window.
+class FuelEconomySummary {
+  const FuelEconomySummary({
+    required this.latest,
+    required this.latestFillCount,
+    required this.intervalCount,
+    required this.averageUkMpg,
+  });
+
+  /// Same interval as [FuelEconomyCalculator.latestValidInterval].
+  final FuelEconomyInterval latest;
+
+  /// Refuels from the interval's opening full fill to its closing one.
+  final int latestFillCount;
+
+  /// Valid intervals in the window read (at least 2 when there are 2).
+  final int intervalCount;
+
+  /// Distance-weighted economy over those intervals ("your average").
+  final double? averageUkMpg;
+}
+
 class FuelEconomyCalculator {
   const FuelEconomyCalculator._();
 
@@ -157,6 +179,59 @@ class FuelEconomyCalculator {
           : latestValidInterval(refuels: window, distanceUnit: distanceUnit);
       if (interval != null || exhausted) return interval;
       limit *= 4;
+    }
+  }
+
+  /// [latestValidIntervalPaged] plus the fill count and a recent average.
+  ///
+  /// The window grows (×4) until it holds two valid intervals or the history
+  /// is exhausted. Once one interval is found it stops at [maxWindow] refuels,
+  /// so Home stays a bounded read. The average covers the valid intervals
+  /// inside the window read.
+  static Future<FuelEconomySummary?> latestSummaryPaged({
+    required Future<List<Refuel>> Function(int limit) newestFirst,
+    required DistanceUnit distanceUnit,
+    int initialLimit = 32,
+    int maxWindow = 512,
+  }) async {
+    var limit = initialLimit < 1 ? 1 : initialLimit;
+    while (true) {
+      final recent = await newestFirst(limit);
+      final exhausted = recent.length < limit;
+      final oldestFirst = recent.reversed.toList();
+      var window = oldestFirst;
+      if (!exhausted) {
+        final anchor = oldestFirst.indexWhere(
+          (r) => r.isFullTank && r.fuelType != FuelType.electric,
+        );
+        window = anchor < 0 ? const [] : oldestFirst.sublist(anchor);
+      }
+      final intervals = window.isEmpty
+          ? const <FuelEconomyInterval>[]
+          : validIntervals(refuels: window, distanceUnit: distanceUnit);
+      final capped = limit >= maxWindow;
+      if (intervals.length >= 2 ||
+          exhausted ||
+          (capped && intervals.isNotEmpty)) {
+        if (intervals.isEmpty) return null;
+        final latest = intervals.last;
+        final sorted = [...window]
+          ..sort((a, b) {
+            final c = a.eventDateTime.compareTo(b.eventDateTime);
+            return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
+          });
+        final start = sorted.indexWhere((r) => r.id == latest.startRefuel.id);
+        final end = sorted.indexWhere((r) => r.id == latest.endRefuel.id);
+        return FuelEconomySummary(
+          latest: latest,
+          latestFillCount: start < 0 || end < start ? 2 : end - start + 1,
+          intervalCount: intervals.length,
+          averageUkMpg: aggregateUkMpg(intervals, distanceUnit),
+        );
+      }
+      // Past the cap only while no interval has been found at all, exactly
+      // like [latestValidIntervalPaged], so the latest interval always agrees.
+      limit = capped ? limit * 4 : (limit * 4).clamp(1, maxWindow);
     }
   }
 

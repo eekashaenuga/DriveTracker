@@ -42,6 +42,7 @@ import '../features/documents/data/document_repository.dart';
 import '../features/documents/domain/document_service.dart';
 import '../features/documents/domain/vehicle_document.dart';
 import '../features/home/data/home_repository.dart';
+import '../features/home/domain/coming_up.dart';
 import '../features/home/domain/vehicle_dashboard.dart';
 import '../features/insights/data/insights_repository.dart';
 import '../features/insights/domain/vehicle_insights.dart';
@@ -96,6 +97,7 @@ class DriveTrackerController extends ChangeNotifier {
     );
     _homeRepository = HomeRepository(
       documentRepository: _documentRepository,
+      incomeRepository: _incomeRepository,
       vehicleRepository: _vehicleRepository,
       odometerRepository: _odometerRepository,
       refuelRepository: _refuelRepository,
@@ -276,6 +278,25 @@ class DriveTrackerController extends ChangeNotifier {
     return 'Date notifications target local 09:00; Android delivery may be later.';
   }
 
+  /// One or two words for the Vehicles & data "Notifications" row.
+  String get notificationHealthShortLabel {
+    if (!localNotificationsSupported) return 'Android only';
+    if (notificationSyncError != null) return 'Needs attention';
+    if (localNotificationPermissionStatus ==
+        LocalNotificationPermissionStatus.denied) {
+      return 'Permission off';
+    }
+    if (!localReminderNotificationsPreferred) return 'Off';
+    if (notificationFailureCount > 0 || notificationTimezoneWarning != null) {
+      return 'Needs attention';
+    }
+    if (localNotificationPermissionStatus !=
+        LocalNotificationPermissionStatus.granted) {
+      return 'Not ready';
+    }
+    return 'Working';
+  }
+
   Future<void> refreshReminderEnvironment({bool force = false}) {
     if (_environmentRefresh != null) return _environmentRefresh!;
     final now = _clock();
@@ -361,6 +382,15 @@ class DriveTrackerController extends ChangeNotifier {
   }
 
   int get monthSpendMinor => _dashboard?.monthSpendMinor ?? 0;
+  OdometerEntry? get latestOdometerReading => _dashboard?.latestOdometerReading;
+  MonthSpend? get monthSpend => _dashboard?.monthSpend;
+  FuelEconomySummary? get economySummary => _dashboard?.economySummary;
+  List<ComingUpItem> get comingUp =>
+      List.unmodifiable(_dashboard?.comingUp ?? const <ComingUpItem>[]);
+  Refuel? get latestRefuelForSelected => _dashboard?.latestRefuel;
+  Income? get latestTemplatedIncomeForSelected =>
+      _dashboard?.latestTemplatedIncome;
+  bool get selectedVehicleHasRecords => _dashboard?.hasRecords ?? false;
   int? get latestFuelPriceMicrosPerLitre {
     return _dashboard?.latestFuelPriceMicrosPerLitre;
   }

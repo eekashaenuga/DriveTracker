@@ -86,21 +86,18 @@ void main() {
 
       expect(find.byKey(const Key('selectedVehicleButton')), findsOneWidget);
       expect(find.byKey(const Key('homeOdometerPanel')), findsOneWidget);
-      expect(find.byKey(const Key('homeMonthSpendMetric')), findsOneWidget);
-      expect(find.byKey(const Key('homeFuelPriceMetric')), findsOneWidget);
-      expect(find.byKey(const Key('homeFuelEconomyMetric')), findsOneWidget);
-      expect(find.text('No fuel data'), findsOneWidget);
-      expect(find.text('Not enough data'), findsOneWidget);
+      expect(find.byKey(const Key('homeComingUpCard')), findsOneWidget);
+      // A new vehicle has only its starting odometer reading.
       await _scrollUntilFound(
         tester,
-        find.byKey(const Key('homeRecentActivityList')),
+        find.byKey(const Key('homeFirstRefuelButton')),
       );
-      expect(find.byKey(const Key('homeRecentActivityList')), findsOneWidget);
+      expect(find.byKey(const Key('homeFirstRecordCard')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('Quick entry sheet uses a narrow two-column grid', (
+  testWidgets('Add sheet keeps a three-column grid on a 360 dp phone', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(360, 640));
@@ -125,7 +122,7 @@ void main() {
     expect(find.byKey(const Key('actionExpenseTile')), findsOneWidget);
     expect(find.byKey(const Key('actionIncomeTile')), findsOneWidget);
     expect(find.byKey(const Key('actionOdometerTile')), findsOneWidget);
-    expect(find.byKey(const Key('actionMaintenanceTile')), findsOneWidget);
+    expect(find.byKey(const Key('actionDocumentTile')), findsOneWidget);
 
     final refuelTop = tester.getTopLeft(
       find.byKey(const Key('actionRefuelTile')),
@@ -133,24 +130,23 @@ void main() {
     final serviceTop = tester.getTopLeft(
       find.byKey(const Key('actionServiceTile')),
     );
+    final earningsTop = tester.getTopLeft(
+      find.byKey(const Key('actionIncomeTile')),
+    );
     expect((refuelTop.dy - serviceTop.dy).abs(), lessThan(1));
     expect(serviceTop.dx, greaterThan(refuelTop.dx));
+    expect(earningsTop.dy, greaterThan(refuelTop.dy));
 
-    final maintenanceTile = find.byKey(const Key('actionMaintenanceTile'));
-    await tester.ensureVisible(maintenanceTile);
+    final odometerTile = find.byKey(const Key('actionOdometerTile'));
+    await tester.ensureVisible(odometerTile);
     await tester.pump();
-    await _tapAndPump(tester, maintenanceTile);
-    await _pumpUntilFound(
-      tester,
-      find.byKey(const Key('maintenanceNameField')),
-    );
-
-    expect(find.byKey(const Key('maintenanceNameField')), findsOneWidget);
+    await _tapAndPump(tester, odometerTile);
+    await _pumpUntilFound(tester, find.text('Update odometer'));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'More polish keeps grouped destinations reachable on narrow dark',
+    'Vehicles & data keeps every destination reachable on narrow dark',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 720));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -166,32 +162,26 @@ void main() {
         find.byKey(const Key('mainActionButton')),
         themeMode: ThemeMode.dark,
       );
-      await _tapAndPump(tester, find.text('More').last);
-      await _pumpUntilFound(tester, find.text('More'));
+      await _tapAndPump(
+        tester,
+        find.byKey(const Key('homeVehiclesDataButton')),
+      );
+      await _pumpUntilFound(tester, find.text('Vehicles & data'));
 
-      expect(find.text('Vehicle'), findsWidgets);
-      expect(find.byKey(const Key('moreMaintenanceSection')), findsOneWidget);
-      expect(find.text('Records'), findsOneWidget);
-      await _scrollUntilFound(
-        tester,
-        find.byKey(const Key('moreMaintenanceTile')),
-      );
-      expect(find.byKey(const Key('moreMaintenanceTile')), findsOneWidget);
-      expect(find.byKey(const Key('moreDocumentsTile')), findsOneWidget);
-      await _scrollUntilFound(
-        tester,
-        find.byKey(const Key('moreFuelCalculatorTile')),
-      );
-      expect(find.text('Tools'), findsOneWidget);
-      expect(find.byKey(const Key('moreFuelCalculatorTile')), findsOneWidget);
-      await _scrollUntilFound(
-        tester,
-        find.byKey(const Key('moreDataStorageTile')),
-      );
-      expect(find.text('Data & Storage'), findsOneWidget);
-      expect(find.byKey(const Key('moreDataStorageTile')), findsOneWidget);
-      await _scrollUntilFound(tester, find.text('Preferences'));
-      expect(find.text('Preferences'), findsOneWidget);
+      expect(find.byKey(const Key('vehiclesDataBackupCard')), findsOneWidget);
+      for (final key in [
+        'moreReportsTile',
+        'vehiclesDataUnitsRow',
+        'vehiclesDataNotificationsRow',
+        'vehiclesDataAppearanceRow',
+        'moreFuelCalculatorTile',
+        'moreDataStorageTile',
+        'vehiclesDataFeedbackRow',
+        'vehiclesDataFooter',
+      ]) {
+        await _scrollUntilFound(tester, find.byKey(Key(key)));
+        expect(find.byKey(Key(key)), findsOneWidget, reason: key);
+      }
       expect(tester.takeException(), isNull);
     },
   );

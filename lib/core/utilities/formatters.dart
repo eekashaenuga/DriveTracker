@@ -76,6 +76,50 @@ class DTFormatters {
     return FuelNumbers.formatUkMpg(value);
   }
 
+  /// "14 Dec 2026".
+  static String dayMonthYear(DateTime value) {
+    final local = value.toLocal();
+    return '${local.day} ${_monthShort(local.month)} ${local.year}';
+  }
+
+  /// "14 December 2026", for screen readers.
+  static String spokenDate(DateTime value) {
+    final local = value.toLocal();
+    return '${local.day} ${monthName(local.month)} ${local.year}';
+  }
+
+  /// "November".
+  static String monthName(int month) {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return months[month - 1];
+  }
+
+  /// Calendar days from [value] to [now] in local time ("2 days ago").
+  static String daysAgo(DateTime value, DateTime now) {
+    final local = value.toLocal();
+    final localNow = now.toLocal();
+    final days = DateTime.utc(localNow.year, localNow.month, localNow.day)
+        .difference(DateTime.utc(local.year, local.month, local.day))
+        .inDays;
+    if (days <= 0) return 'today';
+    if (days == 1) return 'yesterday';
+    if (days < 60) return '$days days ago';
+    return 'on ${dayMonthYear(value)}';
+  }
+
   static String _two(int value) => value.toString().padLeft(2, '0');
 
   static String _monthShort(int month) {

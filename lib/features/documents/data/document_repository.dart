@@ -85,6 +85,21 @@ class DocumentRepository {
     return rows.map(VehicleDocument.fromMap).toList();
   }
 
+  /// Active documents with no expiry / due date (for "No due date recorded").
+  Future<List<VehicleDocument>> activeUndatedForVehicle(
+    String vehicleId, {
+    sqflite.DatabaseExecutor? executor,
+  }) async {
+    final db = await _executor(executor);
+    final rows = await db.query(
+      'documents',
+      where: 'vehicle_id = ? AND is_archived = 0 AND expiry_date IS NULL',
+      whereArgs: [vehicleId],
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map(VehicleDocument.fromMap).toList();
+  }
+
   Future<sqflite.DatabaseExecutor> _executor(
     sqflite.DatabaseExecutor? executor,
   ) async {

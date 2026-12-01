@@ -1,27 +1,25 @@
-import '../../documents/domain/document_type.dart';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_controller.dart';
 import '../../../app/router/app_navigation.dart';
+import '../../../app/shell/shell_controller.dart';
+import '../../../app/theme/dt_category_colors.dart';
 import '../../../app/theme/dt_tokens.dart';
-import '../../../core/product_identity.dart';
+import '../../../core/utilities/economy_format.dart';
 import '../../../core/utilities/formatters.dart';
-import '../../../shared/widgets/dt_activity_row.dart';
 import '../../../shared/widgets/dt_empty_state.dart';
-import '../../../shared/widgets/dt_list_card.dart';
-import '../../../shared/widgets/dt_metric_card.dart';
 import '../../../shared/widgets/dt_primary_button.dart';
-import '../../../shared/widgets/dt_section_header.dart';
-import '../../../shared/widgets/dt_status_badge.dart';
 import '../../daily_records/domain/daily_activity.dart';
 import '../../daily_records/domain/fuel_economy_calculator.dart';
-import '../../daily_records/domain/monthly_spending.dart';
-import '../../maintenance/domain/maintenance_reminder.dart';
+import '../../insights/presentation/insights_detail_screen.dart';
+import '../../odometer/domain/odometer_entry.dart';
 import '../../vehicles/domain/vehicle.dart';
 import '../../vehicles/presentation/vehicle_selector_sheet.dart';
+import '../domain/coming_up.dart';
+import '../domain/vehicle_dashboard.dart';
 
+/// Home (`docs/design/screens/Main.dc.html`) for the selected vehicle.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -36,7 +34,8 @@ class HomeScreen extends StatelessWidget {
           child: DTEmptyState(
             icon: Icons.directions_car_filled_rounded,
             title: 'No active vehicle',
-            body: 'Add another vehicle to continue tracking, or review archived vehicles from More.',
+            body:
+                'Add another vehicle to continue tracking, or restore an archived one from Vehicles & data.',
             action: DTPrimaryButton(
               label: 'Add vehicle',
               icon: Icons.add_rounded,
@@ -49,261 +48,628 @@ class HomeScreen extends StatelessWidget {
 
     return Scaffold(
       body: SafeArea(
-        child: _HomeDashboardContent(controller: controller, vehicle: vehicle),
-      ),
-    );
-  }
-}
-
-class _HomeDashboardContent extends StatelessWidget {
-  const _HomeDashboardContent({
-    required this.controller,
-    required this.vehicle,
-  });
-
-  final DriveTrackerController controller;
-  final Vehicle vehicle;
-
-  @override
-  Widget build(BuildContext context) {
-    final unit = vehicle.distanceUnit;
-    return ListView(
-      key: const Key('homeDashboardList'),
-      padding: const EdgeInsets.fromLTRB(
-        DTSpacing.lg,
-        DTSpacing.md,
-        DTSpacing.lg,
-        DTSpacing.xxxl,
-      ),
-      children: [
-        _VehicleHero(
-          vehicle: vehicle,
-          hasMultipleVehicles: controller.activeVehicles.length > 1,
-          onTap: () => showVehicleSelectorSheet(context),
-        ),
-        const SizedBox(height: DTSpacing.md),
-        _OdometerHero(
-          odometer: controller.currentOdometer,
-          unit: unit,
-          onUpdate: () => AppNavigation.openUpdateOdometer(context),
-        ),
-        const SizedBox(height: DTSpacing.md),
-        _MetricStrip(
-          monthSpendMinor: controller.monthSpendMinor,
-          latestFuelPriceMicrosPerLitre:
-              controller.latestFuelPriceMicrosPerLitre,
-          latestFuelEconomyInterval: controller.latestFuelEconomyInterval,
-        ),
-        const SizedBox(height: DTSpacing.sm),
-        const DTSectionHeader(title: 'Maintenance'),
-        if (controller.showDocumentAttention)
-          DTListCard(
-            icon: Icons.event_outlined,
-            title: controller.nextDocumentAttention!.title,
-            subtitle:
-                '${controller.nextDocumentAttention!.state.label} · ${controller.nextDocumentAttention!.document.type == DocumentType.tax ? 'Due' : 'Expires'} ${DTFormatters.date(controller.nextDocumentAttention!.document.expiryDate!)}',
-            accentColor: _maintenanceColor(
-              context,
-              controller.nextDocumentAttention!.state,
-            ),
-            onTap: () => AppNavigation.openDocumentDetails(
-              context,
-              controller.nextDocumentAttention!.document.id,
-            ),
-          )
-        else
-          _MaintenanceAttentionTile(
-            reminder: controller.nextMaintenanceAttention,
-            vehicle: vehicle,
+        bottom: false,
+        child: ListView(
+          key: const Key('homeDashboardList'),
+          padding: const EdgeInsets.fromLTRB(
+            _gutter,
+            DTSpacing.lg + DTSpacing.xs,
+            _gutter,
+            // Clear the add button.
+            96,
           ),
-        const SizedBox(height: DTSpacing.sm),
-        const DTSectionHeader(title: 'Spending trend'),
-        _SpendingTrendPanel(trend: controller.spendingTrend),
-        const SizedBox(height: DTSpacing.sm),
-        DTSectionHeader(
-          title: 'Recent activity',
-          action: Semantics(
-            button: true,
-            label: 'View all activity history',
-            child: TextButton.icon(
-              key: const Key('homeViewAllHistoryButton'),
-              onPressed: () => AppNavigation.openHistory(context),
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: const Text('View all'),
-            ),
-          ),
-        ),
-        _RecentActivityList(
-          activities: controller.recentActivity,
-          unit: unit,
-          now: controller.currentTime,
-        ),
-      ],
-    );
-  }
-}
-
-class _VehicleHero extends StatelessWidget {
-  const _VehicleHero({
-    required this.vehicle,
-    required this.hasMultipleVehicles,
-    required this.onTap,
-  });
-
-  final Vehicle vehicle;
-  final bool hasMultipleVehicles;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(ProductIdentity.name, style: theme.textTheme.titleLarge),
-        const SizedBox(height: DTSpacing.xl),
-        Material(
-          color: colors.secondaryContainer,
-          borderRadius: DTRadii.heroRadius,
-          child: ListTile(
-            key: const Key('selectedVehicleButton'),
-            onTap: onTap,
-            contentPadding: const EdgeInsets.all(DTSpacing.lg),
-            leading: Icon(
-              Icons.directions_car_rounded,
-              color: colors.onSecondaryContainer,
-            ),
-            title: Text(
-              vehicle.name,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: colors.onSecondaryContainer,
-              ),
-            ),
-            subtitle: Text(
-              _joinDisplay([vehicle.description, vehicle.registrationLabel]),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSecondaryContainer,
-              ),
-            ),
-            trailing: Tooltip(
-              message: hasMultipleVehicles
-                  ? 'Switch vehicle'
-                  : 'Vehicle options',
-              child: Icon(
-                Icons.expand_more_rounded,
-                color: colors.onSecondaryContainer,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OdometerHero extends StatelessWidget {
-  const _OdometerHero({
-    required this.odometer,
-    required this.unit,
-    required this.onUpdate,
-  });
-
-  final int? odometer;
-  final DistanceUnit unit;
-  final VoidCallback onUpdate;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
           children: [
-            Icon(
-              Icons.speed_rounded,
-              size: DTIconSizes.sm,
-              color: colors.primary,
+            _Header(vehicle: vehicle),
+            const SizedBox(height: DTSpacing.lg),
+            _Odometer(
+              vehicle: vehicle,
+              reading: controller.latestOdometerReading,
+              now: controller.currentTime,
             ),
-            const SizedBox(width: DTSpacing.xs),
-            Expanded(
-              child: Text(
-                'Current odometer',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
+            const SizedBox(height: _gap),
+            _ComingUpCard(
+              vehicle: vehicle,
+              items: controller.comingUp,
+              now: controller.currentTime,
+            ),
+            const SizedBox(height: _gap),
+            if (!controller.selectedVehicleHasRecords)
+              const _FirstRecordCard()
+            else ...[
+              _StatCards(
+                vehicle: vehicle,
+                monthSpend: controller.monthSpend,
+                economy: controller.economySummary,
+                now: controller.currentTime,
+              ),
+              const SizedBox(height: _gap + DTSpacing.xs),
+              _Recent(
+                vehicle: vehicle,
+                activities: controller.recentActivity.take(2).toList(),
+                now: controller.currentTime,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+const _gutter = 20.0;
+const _gap = 14.0;
+
+ShellController? _shellOf(BuildContext context) {
+  try {
+    return Provider.of<ShellController>(context, listen: false);
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.vehicle});
+
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tones = DTCategoryColors.of(context);
+    final registration = (vehicle.registration ?? '').trim();
+    return Row(
+      children: [
+        Flexible(
+          child: Semantics(
+            button: true,
+            label:
+                'Vehicle: ${vehicle.name}${registration.isEmpty ? '' : ', $registration'}. Switch vehicle',
+            excludeSemantics: true,
+            child: Material(
+              key: const Key('selectedVehicleButton'),
+              color: colors.surfaceContainerLowest,
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => showVehicleSelectorSheet(context),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: tones.fuel.container,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.directions_car_outlined,
+                            size: 18,
+                            color: tones.fuel.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                vehicle.name,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (registration.isNotEmpty)
+                                Text(
+                                  registration,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: DTSpacing.sm),
+                        Icon(
+                          Icons.expand_more_rounded,
+                          size: 18,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: DTSpacing.xs),
-        _OdometerText(
-          value: DTFormatters.odometer(odometer, unit),
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w600,
           ),
+        ),
+        const SizedBox(width: DTSpacing.md),
+        IconButton(
+          key: const Key('homeVehiclesDataButton'),
+          tooltip: 'Vehicles, data and settings',
+          style: IconButton.styleFrom(
+            backgroundColor: colors.surfaceContainerLowest,
+            shape: const CircleBorder(),
+            minimumSize: const Size.square(48),
+          ),
+          onPressed: () => AppNavigation.openVehiclesAndData(context),
+          icon: Icon(Icons.settings_outlined, color: colors.onSurface),
         ),
       ],
     );
-    final updateButton = Semantics(
-      button: true,
-      label: 'Update odometer',
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
-        child: FilledButton.tonalIcon(
-          key: const Key('homeUpdateOdometerButton'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 52),
-            padding: const EdgeInsets.symmetric(horizontal: DTSpacing.md),
+  }
+}
+
+class _Odometer extends StatelessWidget {
+  const _Odometer({
+    required this.vehicle,
+    required this.reading,
+    required this.now,
+  });
+
+  final Vehicle vehicle;
+  final OdometerEntry? reading;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final unit = vehicle.distanceUnit;
+    final r = reading;
+    final source = r == null ? null : odometerSourceLine(r, now);
+    final spoken = r == null
+        ? 'No odometer reading yet'
+        : 'Odometer ${DTFormatters.odometer(r.odometer, unit)}, $source';
+
+    final value = Semantics(
+      container: true,
+      label: spoken,
+      excludeSemantics: true,
+      child: Column(
+        key: const Key('homeOdometerPanel'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Odometer',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-          onPressed: onUpdate,
-          icon: const Icon(Icons.add_road_rounded),
-          label: const Text('Update'),
+          if (r == null)
+            Text(
+              'No odometer reading yet',
+              key: const Key('homeOdometerEmpty'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          else ...[
+            Text.rich(
+              key: const Key('homeOdometerValue'),
+              TextSpan(
+                children: [
+                  TextSpan(text: DTFormatters.wholeNumber(r.odometer)),
+                  TextSpan(
+                    text: ' ${unit.shortLabel}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+              ),
+            ),
+            Text(
+              source!,
+              key: const Key('homeOdometerSource'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    final button = OutlinedButton(
+      key: const Key('homeUpdateOdometerButton'),
+      onPressed: () => AppNavigation.openUpdateOdometer(context),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: DTSpacing.lg),
+        side: BorderSide(color: colors.outline),
+        textStyle: theme.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      child: Semantics(label: 'Update odometer', child: const Text('Update')),
+    );
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      spacing: DTSpacing.md,
+      runSpacing: DTSpacing.sm,
+      children: [value, button],
+    );
+  }
+}
+
+/// "From refuel · 2 days ago".
+String odometerSourceLine(OdometerEntry reading, DateTime now) {
+  final source = switch (reading.sourceType) {
+    OdometerSourceType.refuel => 'From refuel',
+    OdometerSourceType.service => 'From service',
+    OdometerSourceType.expense => 'From expense',
+    OdometerSourceType.income => 'From earnings',
+    OdometerSourceType.manual => 'Manual reading',
+    OdometerSourceType.other => 'Recorded',
+  };
+  return '$source · ${DTFormatters.daysAgo(reading.eventDateTime, now)}';
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.child, this.onTap, this.cardKey});
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final Key? cardKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      key: cardKey,
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      borderRadius: DTRadii.cardRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: child,
         ),
       ),
     );
+  }
+}
+
+class _CardHeader extends StatelessWidget {
+  const _CardHeader({required this.title, this.action});
+
+  final String title;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        ?action,
+      ],
+    );
+  }
+}
+
+class _LinkButton extends StatelessWidget {
+  const _LinkButton({
+    required this.label,
+    required this.onPressed,
+    this.semanticLabel,
+    super.key,
+  });
+
+  final String label;
+  final String? semanticLabel;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: DTSpacing.sm),
+        textStyle: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      child: Text(label, semanticsLabel: semanticLabel),
+    );
+  }
+}
+
+class _ComingUpCard extends StatelessWidget {
+  const _ComingUpCard({
+    required this.vehicle,
+    required this.items,
+    required this.now,
+  });
+
+  final Vehicle vehicle;
+  final List<ComingUpItem> items;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return _Card(
+      cardKey: const Key('homeComingUpCard'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardHeader(
+            title: 'Coming up',
+            action: _LinkButton(
+              key: const Key('homeComingUpSeeAll'),
+              label: 'See all',
+              semanticLabel: 'See all due items in Care',
+              onPressed: () {
+                final shell = _shellOf(context);
+                if (shell != null) {
+                  shell.openCare(segment: CareSegment.due);
+                } else {
+                  AppNavigation.openReminders(context, vehicleId: vehicle.id);
+                }
+              },
+            ),
+          ),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: DTSpacing.xs),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: DTSpacing.sm,
+                children: [
+                  Text(
+                    'Nothing due — add your MOT, insurance or tax dates',
+                    key: const Key('homeComingUpEmpty'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  _LinkButton(
+                    key: const Key('homeComingUpAdd'),
+                    label: 'Add',
+                    semanticLabel: 'Add a document date',
+                    onPressed: () => AppNavigation.openAddDocument(
+                      context,
+                      vehicleId: vehicle.id,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: colors.surfaceContainer),
+              _ComingUpRow(item: items[i], vehicle: vehicle),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Texts for one Coming up row, shared by the widget and its semantics.
+class ComingUpTexts {
+  const ComingUpTexts({
+    required this.detail,
+    required this.spokenDetail,
+    required this.value,
+    required this.spokenValue,
+  });
+
+  final String detail;
+  final String spokenDetail;
+  final String? value;
+  final String spokenValue;
+
+  factory ComingUpTexts.of(ComingUpItem item, DistanceUnit unit) {
+    String distance(int value) => DTFormatters.odometer(value, unit);
+    String spokenDistance(int value) =>
+        '${DTFormatters.wholeNumber(value)} ${unit == DistanceUnit.miles ? (value == 1 ? 'mile' : 'miles') : (value == 1 ? 'kilometre' : 'kilometres')}';
+    String days(int n) => n == 1 ? '1 day' : '$n days';
+
+    if (item.measure == ComingUpMeasure.undated) {
+      return const ComingUpTexts(
+        detail: 'No due date recorded',
+        spokenDetail: 'no due date recorded',
+        value: null,
+        spokenValue: 'add a date',
+      );
+    }
+
+    // Detail line.
+    String detail;
+    String spokenDetail;
+    final date = item.dueDate;
+    final mileage = item.dueMileage;
+    if (item.source == ComingUpSource.maintenance) {
+      if (mileage != null && date != null) {
+        detail = 'Due at ${distance(mileage)} or ${DTFormatters.dayMonthYear(date)}';
+        spokenDetail =
+            'due at ${spokenDistance(mileage)} or ${DTFormatters.spokenDate(date)}';
+      } else if (mileage != null) {
+        detail = 'Due at ${distance(mileage)}';
+        spokenDetail = 'due at ${spokenDistance(mileage)}';
+      } else {
+        detail = 'Due ${DTFormatters.dayMonthYear(date!)}';
+        spokenDetail = 'due ${DTFormatters.spokenDate(date)}';
+      }
+    } else {
+      detail = DTFormatters.dayMonthYear(date!);
+      spokenDetail = DTFormatters.spokenDate(date);
+    }
+
+    // Right-hand value.
+    if (item.measure == ComingUpMeasure.mileage) {
+      final left = item.distanceRemaining;
+      if (left == null) {
+        return ComingUpTexts(
+          detail: detail,
+          spokenDetail: spokenDetail,
+          value: null,
+          spokenValue: 'no current odometer reading',
+        );
+      }
+      if (left < 0) {
+        return ComingUpTexts(
+          detail: detail,
+          spokenDetail: spokenDetail,
+          value: '${distance(-left)} over',
+          spokenValue: '${spokenDistance(-left)} over',
+        );
+      }
+      if (left == 0) {
+        return ComingUpTexts(
+          detail: detail,
+          spokenDetail: spokenDetail,
+          value: 'Due now',
+          spokenValue: 'due now',
+        );
+      }
+      return ComingUpTexts(
+        detail: detail,
+        spokenDetail: spokenDetail,
+        value: distance(left),
+        spokenValue: '${spokenDistance(left)} left',
+      );
+    }
+    final n = item.daysRemaining ?? 0;
+    if (n < 0) {
+      final ago = -n;
+      final expired =
+          item.source == ComingUpSource.document && !item.isTax;
+      return ComingUpTexts(
+        detail: detail,
+        spokenDetail: spokenDetail,
+        value: expired ? 'Expired ${days(ago)} ago' : 'Overdue ${days(ago)}',
+        spokenValue: expired
+            ? 'expired ${days(ago)} ago'
+            : 'overdue by ${days(ago)}',
+      );
+    }
+    if (n == 0) {
+      return ComingUpTexts(
+        detail: detail,
+        spokenDetail: spokenDetail,
+        value: 'Today',
+        spokenValue: 'due today',
+      );
+    }
+    return ComingUpTexts(
+      detail: detail,
+      spokenDetail: spokenDetail,
+      value: days(n),
+      spokenValue: '${days(n)} left',
+    );
+  }
+
+  /// One TalkBack sentence: "MOT expires 14 December 2026, 18 days left".
+  String sentence(String title) {
+    final joiner = spokenDetail.startsWith('due') ||
+            spokenDetail.startsWith('no ')
+        ? ', '
+        : ' ';
+    return '$title$joiner$spokenDetail, $spokenValue';
+  }
+}
+
+class _ComingUpRow extends StatelessWidget {
+  const _ComingUpRow({required this.item, required this.vehicle});
+
+  final ComingUpItem item;
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tones = DTCategoryColors.of(context);
+    final texts = ComingUpTexts.of(item, vehicle.distanceUnit);
+
+    Widget? trailing;
+    if (item.measure == ComingUpMeasure.undated) {
+      trailing = _LinkButton(
+        key: Key('homeComingUpAddDate_${item.recordId}'),
+        label: 'Add date',
+        semanticLabel: 'Add vehicle tax due date',
+        onPressed: () async {
+          final document = item.document;
+          if (document != null) {
+            await AppNavigation.openEditDocument(context, document);
+          }
+        },
+      );
+    } else if (texts.value != null) {
+      trailing = _ValueLabel(item: item, text: texts.value!, tones: tones);
+    }
 
     return Semantics(
-      container: true,
-      label: 'Current odometer ${DTFormatters.odometer(odometer, unit)}',
-      child: Material(
-        key: const Key('homeOdometerPanel'),
-        color: colors.surfaceContainerLow,
-        borderRadius: DTRadii.cardRadius,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            DTSpacing.lg,
-            DTSpacing.md,
-            DTSpacing.md,
-            DTSpacing.md,
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 320 ||
-                  MediaQuery.textScalerOf(context).scale(16) > 20) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    content,
-                    const SizedBox(height: DTSpacing.sm),
-                    updateButton,
-                  ],
-                );
-              }
-
-              return Row(
-                children: [
-                  Expanded(child: content),
+      button: item.measure != ComingUpMeasure.undated,
+      label: texts.sentence(item.title),
+      excludeSemantics: item.measure != ComingUpMeasure.undated,
+      child: InkWell(
+        key: Key('homeComingUp_${item.source.name}_${item.recordId}'),
+        onTap: () => item.source == ComingUpSource.document
+            ? AppNavigation.openDocumentDetails(context, item.recordId)
+            : AppNavigation.openMaintenanceItemDetails(context, item.recordId),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: DTSpacing.sm),
+            child: Row(
+              children: [
+                _Badge(badge: item.badge),
+                const SizedBox(width: DTSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        texts.detail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
                   const SizedBox(width: DTSpacing.sm),
-                  updateButton,
+                  Flexible(child: trailing),
                 ],
-              );
-            },
+              ],
+            ),
           ),
         ),
       ),
@@ -311,566 +677,484 @@ class _OdometerHero extends StatelessWidget {
   }
 }
 
-class _OdometerText extends StatelessWidget {
-  const _OdometerText({required this.value, required this.style});
+class _ValueLabel extends StatelessWidget {
+  const _ValueLabel({
+    required this.item,
+    required this.text,
+    required this.tones,
+  });
 
-  final String value;
+  final ComingUpItem item;
+  final String text;
+  final DTCategoryColors tones;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w700,
+    );
+    final key = Key('homeComingUpValue_${item.recordId}');
+    if (item.isOverdue) {
+      return _Pill(
+        key: key,
+        text: text,
+        tone: tones.error,
+        style: style,
+      );
+    }
+    if (item.measure == ComingUpMeasure.mileage && item.distanceRemaining == 0) {
+      return _Pill(key: key, text: text, tone: tones.expense, style: style);
+    }
+    if (item.measure == ComingUpMeasure.mileage) {
+      return Text(
+        text,
+        key: key,
+        textAlign: TextAlign.end,
+        style: style?.copyWith(
+          color: tones.service.accent,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+    if ((item.daysRemaining ?? 0) <= 30) {
+      return _Pill(key: key, text: text, tone: tones.expense, style: style);
+    }
+    return Text(
+      text,
+      key: key,
+      textAlign: TextAlign.end,
+      style: style?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.text,
+    required this.tone,
+    required this.style,
+    super.key,
+  });
+
+  final String text;
+  final DTCategoryTone tone;
   final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    return Text(value, style: style);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tone.container,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: style?.copyWith(color: tone.accent),
+        ),
+      ),
+    );
   }
 }
 
-class _MetricStrip extends StatelessWidget {
-  const _MetricStrip({
-    required this.monthSpendMinor,
-    required this.latestFuelPriceMicrosPerLitre,
-    required this.latestFuelEconomyInterval,
-  });
+class _Badge extends StatelessWidget {
+  const _Badge({required this.badge});
 
-  final int monthSpendMinor;
-  final int? latestFuelPriceMicrosPerLitre;
-  final FuelEconomyInterval? latestFuelEconomyInterval;
+  final ComingUpBadge badge;
 
   @override
   Widget build(BuildContext context) {
-    final metrics = [
-      _MetricData(
-        key: const Key('homeMonthSpendMetric'),
-        icon: Icons.payments_rounded,
-        label: 'This month',
-        value: DTFormatters.moneyMinor(monthSpendMinor),
-        support: 'Fuel + costs',
-        colorBuilder: DTAccents.expense,
-        onTap: AppNavigation.openHistory,
+    final tones = DTCategoryColors.of(context);
+    final (tone, text, icon) = switch (badge) {
+      ComingUpBadge.mot => (tones.expense, 'MOT', null),
+      ComingUpBadge.tax => (tones.neutral, 'TAX', null),
+      ComingUpBadge.insurance => (tones.earnings, 'INS', null),
+      ComingUpBadge.maintenance => (tones.service, null, Icons.build_outlined),
+      ComingUpBadge.document => (
+        tones.neutral,
+        null,
+        Icons.description_outlined,
       ),
-      _MetricData(
-        key: const Key('homeFuelPriceMetric'),
-        icon: Icons.local_gas_station_rounded,
-        label: 'Fuel',
-        value: latestFuelPriceMicrosPerLitre == null
-            ? 'No fuel data'
-            : DTFormatters.fuelPrice(latestFuelPriceMicrosPerLitre),
-        support: 'Latest price',
-        colorBuilder: DTAccents.fuel,
+    };
+    return ExcludeSemantics(
+      child: Container(
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: tone.container,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: text != null
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(
+                    text,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: tone.accent,
+                    ),
+                  ),
+                ),
+              )
+            : Icon(icon, size: 18, color: tone.accent),
       ),
-      _MetricData(
-        key: const Key('homeFuelEconomyMetric'),
-        icon: Icons.speed_rounded,
-        label: 'Economy',
-        value: latestFuelEconomyInterval == null
-            ? 'Not enough data'
-            : DTFormatters.ukMpg(latestFuelEconomyInterval!.ukMpg),
-        support: latestFuelEconomyInterval == null
-            ? 'Full-to-full needed'
-            : 'Full-to-full MPG',
-        colorBuilder: DTAccents.odometer,
-      ),
-    ];
+    );
+  }
+}
 
+class _StatCards extends StatelessWidget {
+  const _StatCards({
+    required this.vehicle,
+    required this.monthSpend,
+    required this.economy,
+    required this.now,
+  });
+
+  final Vehicle vehicle;
+  final MonthSpend? monthSpend;
+  final FuelEconomySummary? economy;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final spend = _SpendCard(
+      monthSpend:
+          monthSpend ??
+          MonthSpend(
+            monthStart: DateTime(now.year, now.month),
+            fuelMinor: 0,
+            otherMinor: 0,
+          ),
+    );
+    final fuel = _EconomyCard(vehicle: vehicle, summary: economy);
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (MediaQuery.textScalerOf(context).scale(14) > 18) {
+        final stack =
+            constraints.maxWidth < 320 ||
+            MediaQuery.textScalerOf(context).scale(14) > 21;
+        if (stack) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final metric in metrics) ...[
-                _MetricTile(data: metric),
-                const SizedBox(height: DTSpacing.sm),
-              ],
-            ],
+            children: [spend, const SizedBox(height: 12), fuel],
           );
         }
-        if (constraints.maxWidth < 340) {
-          return Column(
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _MetricTile(data: metrics[0]),
-              const SizedBox(height: DTSpacing.sm),
-              Row(
-                children: [
-                  Expanded(child: _MetricTile(data: metrics[1])),
-                  const SizedBox(width: DTSpacing.sm),
-                  Expanded(child: _MetricTile(data: metrics[2])),
-                ],
-              ),
+              Expanded(child: spend),
+              const SizedBox(width: 12),
+              Expanded(child: fuel),
             ],
-          );
-        }
-
-        return Row(
-          children: [
-            for (var index = 0; index < metrics.length; index += 1) ...[
-              if (index > 0) const SizedBox(width: DTSpacing.sm),
-              Expanded(child: _MetricTile(data: metrics[index])),
-            ],
-          ],
+          ),
         );
       },
     );
   }
 }
 
-class _MetricData {
-  const _MetricData({
-    required this.key,
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.support,
-    required this.colorBuilder,
-    this.onTap,
-  });
+class _SpendCard extends StatelessWidget {
+  const _SpendCard({required this.monthSpend});
 
-  final Key key;
-  final IconData icon;
-  final String label;
-  final String value;
-  final String support;
-  final Color Function(BuildContext context) colorBuilder;
-  final void Function(BuildContext context)? onTap;
-}
-
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({required this.data});
-
-  final _MetricData data;
+  final MonthSpend monthSpend;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tones = DTCategoryColors.of(context);
+    final month = DTFormatters.monthName(monthSpend.monthStart.month);
+    final total = DTFormatters.moneyMinor(monthSpend.totalMinor);
+    final fuel = DTFormatters.moneyMinor(monthSpend.fuelMinor);
+    final other = DTFormatters.moneyMinor(monthSpend.otherMinor);
+    final fuelShare = monthSpend.totalMinor == 0
+        ? 0
+        : (monthSpend.fuelMinor * 1000 ~/ monthSpend.totalMinor);
     return Semantics(
-      container: true,
-      label: '${data.label}: ${data.value}',
-      child: KeyedSubtree(
-        key: data.key,
-        child: DTMetricCard(
-          label: data.label,
-          value: data.value,
-          icon: data.icon,
-          accentColor: data.colorBuilder(context),
-          supportingText: data.support,
-          onTap: data.onTap == null ? null : () => data.onTap!(context),
+      button: true,
+      label: 'Spent in $month: $total. Fuel $fuel, other $other. Opens cost insights',
+      excludeSemantics: true,
+      child: _Card(
+        cardKey: const Key('homeMonthSpendMetric'),
+        onTap: () => _openInsights(context, InsightDetailKind.costs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Spent · $month',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: DTSpacing.xs),
+            Text(
+              total,
+              key: const Key('homeMonthSpendValue'),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: DTSpacing.sm),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                height: 6,
+                child: ColoredBox(
+                  color: colors.surfaceContainer,
+                  child: Row(
+                    children: [
+                      if (fuelShare > 0)
+                        Expanded(
+                          flex: fuelShare.toInt(),
+                          child: ColoredBox(color: tones.fuel.accent),
+                        ),
+                      if (monthSpend.totalMinor > 0 && fuelShare < 1000)
+                        Expanded(
+                          flex: 1000 - fuelShare.toInt(),
+                          child: ColoredBox(color: tones.expense.accent),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: DTSpacing.xs),
+            Text(
+              'Fuel $fuel · Other $other',
+              key: const Key('homeMonthSpendSplit'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _MaintenanceAttentionTile extends StatelessWidget {
-  const _MaintenanceAttentionTile({
-    required this.reminder,
-    required this.vehicle,
+void _openInsights(BuildContext context, InsightDetailKind kind) {
+  final shell = _shellOf(context);
+  if (shell != null) shell.openInsights(kind);
+}
+
+/// The figure, delta and support line for the "Last full-to-full" card.
+class EconomyCardTexts {
+  const EconomyCardTexts({
+    required this.value,
+    required this.unit,
+    required this.delta,
+    required this.deltaIsBetter,
+    required this.support,
   });
 
-  final MaintenanceReminder? reminder;
+  /// `null` when there is no valid interval yet: no number is shown.
+  final String? value;
+  final String unit;
+  final String? delta;
+  final bool deltaIsBetter;
+  final String support;
+
+  factory EconomyCardTexts.of(Vehicle vehicle, FuelEconomySummary? summary) {
+    final unit = EconomyFormat.unitOf(vehicle);
+    final label = EconomyFormat.label(unit);
+    if (summary == null) {
+      return EconomyCardTexts(
+        value: null,
+        unit: label,
+        delta: null,
+        deltaIsBetter: false,
+        support: 'Needs two full fills',
+      );
+    }
+    final latest = summary.latest;
+    String? delta;
+    var better = false;
+    final average = summary.averageUkMpg;
+    // Only meaningful against at least two valid intervals.
+    if (summary.intervalCount >= 2 && average != null) {
+      final now = double.parse(EconomyFormat.number(latest.ukMpg, unit));
+      final avg = double.parse(EconomyFormat.number(average, unit));
+      final diff = now - avg;
+      if (diff.abs() < 0.05) {
+        delta = 'Same as your average';
+      } else {
+        delta =
+            '${diff > 0 ? '▲' : '▼'} ${diff.abs().toStringAsFixed(1)} vs your average';
+        better = EconomyFormat.higherIsBetter(unit) ? diff > 0 : diff < 0;
+      }
+    }
+    final fills = summary.latestFillCount;
+    return EconomyCardTexts(
+      value: EconomyFormat.number(latest.ukMpg, unit),
+      unit: label,
+      delta: delta,
+      deltaIsBetter: better,
+      support:
+          'From $fills fills, ${DTFormatters.odometer(latest.distance, vehicle.distanceUnit)}',
+    );
+  }
+}
+
+class _EconomyCard extends StatelessWidget {
+  const _EconomyCard({required this.vehicle, required this.summary});
+
   final Vehicle vehicle;
+  final FuelEconomySummary? summary;
 
   @override
   Widget build(BuildContext context) {
-    final reminder = this.reminder;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-
-    if (reminder == null) {
-      return Semantics(
-        button: true,
-        label: 'Maintenance, no maintenance due soon',
-        child: Material(
-          key: const Key('homeMaintenanceAttentionTile'),
-          color: colors.surfaceContainerLow,
-          borderRadius: DTRadii.cardRadius,
-          child: InkWell(
-            borderRadius: DTRadii.cardRadius,
-            onTap: () => AppNavigation.openMaintenance(context),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: DTSpacing.md,
-                vertical: DTSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
-                    color: colors.primary,
-                    size: DTIconSizes.md,
-                  ),
-                  const SizedBox(width: DTSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'No maintenance due soon',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Text(
-                          'Tracked intervals look clear',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: DTSpacing.sm),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final progress = reminder.intervalProgress;
-    final statusColor = _maintenanceColor(context, reminder.state);
-    final subtitle = _maintenanceSubtitle(reminder, vehicle);
+    final tones = DTCategoryColors.of(context);
+    final texts = EconomyCardTexts.of(vehicle, summary);
+    final spokenUnit = EconomyFormat.spokenLabel(EconomyFormat.unitOf(vehicle));
+    final spoken = texts.value == null
+        ? 'Last full-to-full: needs two full fills. Opens fuel insights'
+        : 'Last full-to-full ${texts.value} $spokenUnit. '
+              '${texts.delta == null ? '' : '${texts.delta!.replaceAll('▲', 'Up').replaceAll('▼', 'Down')}. '}'
+              '${texts.support}. Opens fuel insights';
     return Semantics(
       button: true,
-      label: 'Maintenance ${reminder.item.name}, ${reminder.state.label}',
-      value: progress == null
-          ? subtitle
-          : '${(progress * 100).round()} percent through interval',
-      child: Material(
-        color: colors.surfaceContainerLow,
-        borderRadius: DTRadii.cardRadius,
-        child: InkWell(
-          borderRadius: DTRadii.cardRadius,
-          onTap: () => AppNavigation.openMaintenanceItemDetails(
-            context,
-            reminder.item.id,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(DTSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      label: spoken,
+      excludeSemantics: true,
+      child: _Card(
+        cardKey: const Key('homeFuelEconomyMetric'),
+        onTap: () => _openInsights(context, InsightDetailKind.fuel),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Last full-to-full',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: DTSpacing.xs),
+            if (texts.value == null)
+              Text(
+                texts.support,
+                key: const Key('homeEconomyNeedsFills'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              Text.rich(
+                key: const Key('homeEconomyValue'),
+                TextSpan(
                   children: [
-                    Icon(_maintenanceIcon(reminder.state), color: statusColor),
-                    const SizedBox(width: DTSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        key: const Key('homeMaintenanceAttentionTile'),
-                        reminder.item.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: DTSpacing.sm),
-                    Flexible(
-                      child: DTStatusBadge(
-                        label: reminder.state.label,
-                        color: statusColor,
-                        icon: _maintenanceIcon(reminder.state),
-                        compact: true,
+                    TextSpan(text: texts.value),
+                    TextSpan(
+                      text: ' ${texts.unit}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (texts.delta != null) ...[
                 const SizedBox(height: DTSpacing.xs),
                 Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                  texts.delta!,
+                  key: const Key('homeEconomyDelta'),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: texts.deltaIsBetter
+                        ? tones.fuel.accent
+                        : colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (progress != null) ...[
-                  const SizedBox(height: DTSpacing.sm),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(DTRadii.card),
-                    child: LinearProgressIndicator(
-                      key: const Key('homeMaintenanceProgress'),
-                      value: progress,
-                      minHeight: 6,
-                      color: statusColor,
-                      backgroundColor: colors.outlineVariant.withValues(
-                        alpha: 0.45,
-                      ),
-                    ),
-                  ),
-                ],
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpendingTrendPanel extends StatefulWidget {
-  const _SpendingTrendPanel({required this.trend});
-
-  final List<MonthlySpending> trend;
-
-  @override
-  State<_SpendingTrendPanel> createState() => _SpendingTrendPanelState();
-}
-
-class _SpendingTrendPanelState extends State<_SpendingTrendPanel> {
-  int? _selectedIndex;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedIndex = _defaultSelectedIndex(widget.trend);
-  }
-
-  @override
-  void didUpdateWidget(_SpendingTrendPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_trendSignature(oldWidget.trend) != _trendSignature(widget.trend) ||
-        (_selectedIndex ?? 0) >= widget.trend.length) {
-      _selectedIndex = _defaultSelectedIndex(widget.trend);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final hasData = widget.trend.any((bucket) => bucket.hasSpend);
-
-    if (!hasData) {
-      return Material(
-        key: const Key('homeSpendingTrendEmpty'),
-        color: colors.surfaceContainerLow,
-        borderRadius: DTRadii.cardRadius,
-        child: const Padding(
-          padding: EdgeInsets.all(DTSpacing.md),
-          child: Text('No spending trend yet'),
-        ),
-      );
-    }
-
-    final selectedIndex = (_selectedIndex ?? widget.trend.length - 1)
-        .clamp(0, widget.trend.length - 1)
-        .toInt();
-    final selected = widget.trend[selectedIndex];
-    final maxAmount = widget.trend
-        .map((bucket) => bucket.amountMinor)
-        .reduce((a, b) => a > b ? a : b);
-
-    return Semantics(
-      container: true,
-      label: 'Spending trend for the last ${widget.trend.length} months',
-      child: Material(
-        key: const Key('homeSpendingTrend'),
-        color: colors.surfaceContainerLow,
-        borderRadius: DTRadii.cardRadius,
-        child: Padding(
-          padding: const EdgeInsets.all(DTSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
               Text(
-                '${_monthAbbreviation(selected.month)} · ${DTFormatters.moneyMinor(selected.amountMinor)} spent',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: DTSpacing.sm),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var index = 0; index < widget.trend.length; index += 1)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: DTSpacing.xs,
-                        ),
-                        child: _SpendingTrendBar(
-                          bucket: widget.trend[index],
-                          maxAmountMinor: maxAmount,
-                          selected: index == selectedIndex,
-                          onTap: () => setState(() => _selectedIndex = index),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  int _defaultSelectedIndex(List<MonthlySpending> trend) {
-    if (trend.isEmpty) {
-      return 0;
-    }
-    for (var index = trend.length - 1; index >= 0; index -= 1) {
-      if (trend[index].hasSpend) {
-        return index;
-      }
-    }
-    return trend.length - 1;
-  }
-
-  String _trendSignature(List<MonthlySpending> trend) {
-    return trend
-        .map(
-          (bucket) =>
-              '${bucket.month.year}-${bucket.month.month}:${bucket.amountMinor}',
-        )
-        .join('|');
-  }
-}
-
-class _SpendingTrendBar extends StatelessWidget {
-  const _SpendingTrendBar({
-    required this.bucket,
-    required this.maxAmountMinor,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final MonthlySpending bucket;
-  final int maxAmountMinor;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final ratio = maxAmountMinor == 0
-        ? 0.0
-        : bucket.amountMinor / maxAmountMinor;
-    final targetHeight = bucket.amountMinor == 0 ? 4.0 : 14.0 + (58.0 * ratio);
-    final barColor = selected ? colors.tertiary : colors.primary;
-    final valueVisible = bucket.amountMinor > 0 || selected;
-    final month = _monthAbbreviation(bucket.month);
-    final value = DTFormatters.moneyMinor(bucket.amountMinor);
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$month ${bucket.month.year}, $value spent',
-      child: InkWell(
-        key: Key('homeTrendMonth_${bucket.month.year}_${bucket.month.month}'),
-        borderRadius: BorderRadius.circular(DTRadii.card),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: DTSpacing.xs),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 18,
-                child: valueVisible
-                    ? FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          value,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: selected
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              const SizedBox(height: DTSpacing.xs),
-              SizedBox(
-                height: 78,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    key: Key(
-                      'homeTrendBar_${bucket.month.year}_${bucket.month.month}',
-                    ),
-                    width: selected ? 14 : 10,
-                    height: targetHeight,
-                    decoration: BoxDecoration(
-                      color: bucket.amountMinor == 0
-                          ? colors.outlineVariant
-                          : barColor,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(DTRadii.card),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: DTSpacing.xs),
-              Text(
-                month,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                texts.support,
+                key: const Key('homeEconomySupport'),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: selected ? colors.onSurface : colors.onSurfaceVariant,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w600,
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _RecentActivityList extends StatelessWidget {
-  const _RecentActivityList({
+class _Recent extends StatelessWidget {
+  const _Recent({
+    required this.vehicle,
     required this.activities,
-    required this.unit,
     required this.now,
   });
 
+  final Vehicle vehicle;
   final List<DailyActivity> activities;
-  final DistanceUnit unit;
   final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    if (activities.isEmpty) {
-      return const Padding(
-        key: Key('homeRecentActivityEmpty'),
-        padding: EdgeInsets.only(top: DTSpacing.md),
-        child: Material(
-          color: Colors.transparent,
-          child: Padding(
-            padding: EdgeInsets.all(DTSpacing.md),
-            child: Text(
-              'No activity yet. Use + to add fuel, costs or service.',
-            ),
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CardHeader(
+          title: 'Recent',
+          action: _LinkButton(
+            key: const Key('homeViewAllHistoryButton'),
+            label: 'History',
+            semanticLabel: 'Open History',
+            onPressed: () {
+              final shell = _shellOf(context);
+              if (shell != null) {
+                shell.openHistory();
+              } else {
+                AppNavigation.openHistory(context);
+              }
+            },
           ),
         ),
-      );
-    }
-
-    return Column(
-      key: const Key('homeRecentActivityList'),
-      children: [
-        for (final activity in activities)
-          _ActivityTile(activity: activity, unit: unit, now: now),
+        Column(
+          key: const Key('homeRecentActivityList'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < activities.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: colors.surfaceContainerHigh),
+              _RecentRow(
+                activity: activities[i],
+                unit: vehicle.distanceUnit,
+                now: now,
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }
 }
 
-class _ActivityTile extends StatelessWidget {
-  const _ActivityTile({
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({
     required this.activity,
     required this.unit,
     required this.now,
@@ -882,218 +1166,150 @@ class _ActivityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final row = DTActivityRow(
-      icon: _iconForActivity(activity.type),
-      title: activity.title,
-      subtitle: _activitySubtitle(activity, unit, now),
-      trailing: _activityTrailing(context, activity),
-      accentColor: _activityColor(context, activity.type),
-    );
-    final canOpen =
-        activity.type != DailyActivityType.odometer &&
-        activity.type != DailyActivityType.all;
-
-    if (!canOpen) {
-      return Semantics(
-        label: '${activity.title}, ${_activitySubtitle(activity, unit, now)}',
-        child: row,
-      );
-    }
-
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tones = DTCategoryColors.of(context);
+    final (tone, icon) = switch (activity.type) {
+      DailyActivityType.refuel => (tones.fuel, Icons.local_gas_station_outlined),
+      DailyActivityType.expense => (tones.expense, Icons.receipt_long_outlined),
+      DailyActivityType.service => (tones.service, Icons.build_outlined),
+      DailyActivityType.income => (tones.earnings, Icons.attach_money_rounded),
+      DailyActivityType.odometer || DailyActivityType.all => (
+        tones.neutral,
+        Icons.speed_rounded,
+      ),
+    };
+    final date = DTFormatters.activityDateTime(activity.eventDateTime, now: now);
+    final detail = [
+      if (activity.subtitle.trim().isNotEmpty) activity.subtitle,
+      date,
+    ].join(' · ');
+    final income = activity.type == DailyActivityType.income;
+    final amount = activity.amountMinor == null
+        ? (activity.odometer == null
+              ? null
+              : DTFormatters.odometer(activity.odometer, unit))
+        : '${income ? '+' : ''}${DTFormatters.moneyMinor(activity.amountMinor)}';
     return Semantics(
       button: true,
-      label: '${activity.title}, ${_activitySubtitle(activity, unit, now)}',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: Key('homeActivity_${activity.type.name}_${activity.recordId}'),
-          borderRadius: DTRadii.cardRadius,
-          onTap: () => _openActivity(context, activity),
-          child: row,
+      label: [
+        activity.title,
+        detail,
+        if (amount != null) income ? 'earned ${amount.substring(1)}' : amount,
+      ].join(', '),
+      excludeSemantics: true,
+      child: InkWell(
+        key: Key('homeActivity_${activity.type.name}_${activity.recordId}'),
+        onTap: () => AppNavigation.openRecordDetails(
+          context,
+          activity.type,
+          activity.recordId,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: DTSpacing.sm),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: tone.container,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 18, color: tone.accent),
+                ),
+                const SizedBox(width: DTSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        activity.title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (amount != null) ...[
+                  const SizedBox(width: DTSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      amount,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: income ? tones.fuel.accent : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-Future<void> _openActivity(BuildContext context, DailyActivity activity) async {
-  final controller = context.read<DriveTrackerController>();
-  switch (activity.type) {
-    case DailyActivityType.refuel:
-      final refuel = await controller.refuelById(activity.recordId);
-      if (refuel != null && context.mounted) {
-        await AppNavigation.openRefuel(context, refuel: refuel);
-      }
-      break;
-    case DailyActivityType.expense:
-      final expense = await controller.expenseById(activity.recordId);
-      if (expense != null && context.mounted) {
-        await AppNavigation.openExpense(context, expense: expense);
-      }
-      break;
-    case DailyActivityType.income:
-      final income = await controller.incomeById(activity.recordId);
-      if (income != null && context.mounted) {
-        await AppNavigation.openIncome(context, income: income);
-      }
-      break;
-    case DailyActivityType.service:
-      final service = await controller.serviceRecordById(activity.recordId);
-      if (service != null && context.mounted) {
-        await AppNavigation.openService(context, service: service);
-      }
-      break;
-    case DailyActivityType.odometer:
-      if (context.mounted) {
-        await AppNavigation.openRecordDetails(
-          context,
-          DailyActivityType.odometer,
-          activity.recordId,
-        );
-      }
-      break;
-    case DailyActivityType.all:
-      break;
+class _FirstRecordCard extends StatelessWidget {
+  const _FirstRecordCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tones = DTCategoryColors.of(context);
+    return _Card(
+      cardKey: const Key('homeFirstRecordCard'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tones.fuel.container,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.local_gas_station_outlined,
+                  size: 20,
+                  color: tones.fuel.accent,
+                ),
+              ),
+              const SizedBox(width: DTSpacing.md),
+              Expanded(
+                child: Text(
+                  'Add your first refuel to start tracking costs and economy',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: DTSpacing.md),
+          FilledButton.icon(
+            key: const Key('homeFirstRefuelButton'),
+            onPressed: () => AppNavigation.openRefuel(context),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Refuel'),
+          ),
+        ],
+      ),
+    );
   }
-}
-
-IconData _iconForActivity(DailyActivityType type) {
-  return switch (type) {
-    DailyActivityType.refuel => Icons.local_gas_station_rounded,
-    DailyActivityType.expense => Icons.payments_outlined,
-    DailyActivityType.income => Icons.work_outline_rounded,
-    DailyActivityType.service => Icons.build_circle_outlined,
-    DailyActivityType.odometer => Icons.speed_rounded,
-    DailyActivityType.all => Icons.history_rounded,
-  };
-}
-
-String _activitySubtitle(
-  DailyActivity activity,
-  DistanceUnit unit,
-  DateTime now,
-) {
-  final parts = [
-    DTFormatters.activityDateTime(activity.eventDateTime, now: now),
-    activity.subtitle,
-    if (activity.odometer != null)
-      DTFormatters.odometer(activity.odometer, unit),
-  ];
-  return _joinDisplay(parts);
-}
-
-Widget? _activityTrailing(BuildContext context, DailyActivity activity) {
-  final amount = activity.amountMinor;
-  if (amount == null) {
-    return null;
-  }
-  final colors = Theme.of(context).colorScheme;
-  final isIncome = activity.type == DailyActivityType.income;
-  return Text(
-    isIncome
-        ? '+${DTFormatters.moneyMinor(amount)}'
-        : DTFormatters.moneyMinor(amount),
-    textAlign: TextAlign.end,
-    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-      color: isIncome ? colors.tertiary : colors.onSurface,
-      fontWeight: FontWeight.w600,
-    ),
-  );
-}
-
-String _maintenanceSubtitle(MaintenanceReminder reminder, Vehicle vehicle) {
-  final parts = <String>[
-    if (reminder.nextMileageDue != null)
-      'Due at ${DTFormatters.odometer(reminder.nextMileageDue, vehicle.distanceUnit)}',
-    if (reminder.nextDateDue != null) DTFormatters.date(reminder.nextDateDue!),
-    _maintenanceRemaining(reminder, vehicle),
-  ];
-  return _joinDisplay(parts);
-}
-
-String _maintenanceRemaining(MaintenanceReminder reminder, Vehicle vehicle) {
-  if (reminder.primaryBasis == MaintenanceReminderBasis.mileage &&
-      reminder.milesRemaining != null) {
-    final remaining = reminder.milesRemaining!;
-    if (remaining < 0) {
-      return 'Overdue by ${DTFormatters.odometer(-remaining, vehicle.distanceUnit)}';
-    }
-    if (remaining == 0) {
-      return 'Due now';
-    }
-    return '${DTFormatters.odometer(remaining, vehicle.distanceUnit)} remaining';
-  }
-
-  final days = reminder.daysRemaining;
-  if (days == null) {
-    return reminder.item.hasInterval && reminder.item.reminderEnabled
-        ? 'Add a baseline or service'
-        : '';
-  }
-  if (days < 0) {
-    return 'Overdue by ${-days} days';
-  }
-  if (days == 0) {
-    return 'Due today';
-  }
-  return 'Due in $days days';
-}
-
-IconData _maintenanceIcon(MaintenanceReminderState state) {
-  return switch (state) {
-    MaintenanceReminderState.overdue => Icons.error_outline_rounded,
-    MaintenanceReminderState.due => Icons.notification_important_outlined,
-    MaintenanceReminderState.dueSoon => Icons.schedule_rounded,
-    MaintenanceReminderState.upcoming => Icons.upcoming_rounded,
-    MaintenanceReminderState.setupNeeded => Icons.tune_rounded,
-    MaintenanceReminderState.normal => Icons.check_circle_outline_rounded,
-  };
-}
-
-Color _maintenanceColor(BuildContext context, MaintenanceReminderState state) {
-  final colors = Theme.of(context).colorScheme;
-  return switch (state) {
-    MaintenanceReminderState.overdue => colors.error,
-    MaintenanceReminderState.due => colors.error,
-    MaintenanceReminderState.dueSoon => colors.tertiary,
-    MaintenanceReminderState.upcoming => colors.primary,
-    MaintenanceReminderState.setupNeeded => colors.onSurfaceVariant,
-    MaintenanceReminderState.normal => colors.onSurfaceVariant,
-  };
-}
-
-Color _activityColor(BuildContext context, DailyActivityType type) {
-  return switch (type) {
-    DailyActivityType.refuel => DTAccents.fuel(context),
-    DailyActivityType.expense => DTAccents.expense(context),
-    DailyActivityType.income => DTAccents.income(context),
-    DailyActivityType.service => DTAccents.service(context),
-    DailyActivityType.odometer => DTAccents.odometer(context),
-    DailyActivityType.all => DTAccents.neutral(context),
-  };
-}
-
-String _monthAbbreviation(DateTime value) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return months[value.month - 1];
-}
-
-String _joinDisplay(List<String?> parts) {
-  return parts
-      .where((part) => part != null && part.trim().isNotEmpty)
-      .map((part) => part!.trim())
-      .join(' · ');
 }

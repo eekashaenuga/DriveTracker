@@ -67,6 +67,23 @@ class IncomeRepository {
     return rows.map(Income.fromMap).toList();
   }
 
+  /// The most recent income recorded with an activity template, for the Add
+  /// sheet's "Repeat a recent one". Bounded by `idx_income_vehicle_event`.
+  Future<Income?> latestTemplatedForVehicle(
+    String vehicleId, {
+    sqflite.DatabaseExecutor? executor,
+  }) async {
+    final db = await _executor(executor);
+    final rows = await db.query(
+      'income_records',
+      where: "vehicle_id = ? AND activity_type <> 'simple'",
+      whereArgs: [vehicleId],
+      orderBy: 'event_datetime DESC, created_at DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : Income.fromMap(rows.first);
+  }
+
   Future<sqflite.DatabaseExecutor> _executor(
     sqflite.DatabaseExecutor? executor,
   ) async {

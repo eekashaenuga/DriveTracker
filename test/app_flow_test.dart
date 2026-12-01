@@ -110,13 +110,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('homeFuelPriceMetric')),
-        matching: find.text('150 p/L'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Fuel £60.00 · Other £0.00'), findsOneWidget);
     await _tapAndPump(tester, find.byKey(const Key('selectedVehicleButton')));
     await _pumpUntilFound(tester, find.text('Select vehicle'));
     await _tapAndRunAsync(tester, find.text('Commuter').last);
@@ -131,15 +125,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('homeFuelPriceMetric')),
-        matching: find.text('125 p/L'),
-      ),
-      findsOneWidget,
-    );
-    await _scrollUntilFound(tester, find.byKey(const Key('homeSpendingTrend')));
-    expect(find.text('Sep · £50.00 spent'), findsOneWidget);
+    expect(find.text('Spent · September'), findsOneWidget);
+    expect(find.text('Fuel £50.00 · Other £0.00'), findsOneWidget);
   });
 
   testWidgets('Settings Distance units manages per-vehicle units', (
@@ -158,9 +145,15 @@ void main() {
     });
 
     await _pumpApp(tester, services, find.byKey(const Key('mainActionButton')));
-    await _tapAndPump(tester, find.text('More').last);
-    await _scrollUntilFound(tester, find.text('Settings'));
-    await _tapAndPump(tester, find.text('Settings').first);
+    await _tapAndPump(tester, find.byKey(const Key('homeVehiclesDataButton')));
+    await _scrollUntilFound(
+      tester,
+      find.byKey(const Key('vehiclesDataAppearanceRow')),
+    );
+    await _tapAndPump(
+      tester,
+      find.byKey(const Key('vehiclesDataAppearanceRow')),
+    );
     await _pumpUntilFound(
       tester,
       find.byKey(const Key('settingsDistanceUnitsTile')),
@@ -775,28 +768,22 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('homeFuelPriceMetric')),
-        matching: find.text('150 p/L'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Fuel £60.00 · Other £102.00'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('homeFuelEconomyMetric')),
-        matching: find.text('45.5 UK MPG'),
+        matching: find.text('45.5 mpg'),
       ),
       findsOneWidget,
     );
+    expect(find.text('From 2 fills, 400 mi'), findsOneWidget);
+    // One valid interval: no "vs your average" line.
+    expect(find.byKey(const Key('homeEconomyDelta')), findsNothing);
 
     await _scrollUntilFound(tester, find.text('Engine Oil'));
-    expect(find.textContaining('Due now'), findsWidgets);
-    expect(find.byKey(const Key('homeMaintenanceProgress')), findsOneWidget);
-    await _tapAndPump(
-      tester,
-      find.byKey(const Key('homeMaintenanceAttentionTile')),
-    );
+    expect(find.text('Due at 64,600 mi'), findsOneWidget);
+    expect(find.text('Due now'), findsOneWidget);
+    await _tapAndPump(tester, find.text('Engine Oil'));
     await _pumpUntilFound(
       tester,
       find.byKey(const Key('editMaintenanceItemButton')),
@@ -804,17 +791,6 @@ void main() {
     expect(find.text('Engine Oil'), findsWidgets);
     await _tapAndPump(tester, find.byTooltip('Back'));
     await _pumpUntilFound(tester, find.byKey(const Key('homeDashboardList')));
-
-    await _scrollUntilFound(tester, find.byKey(const Key('homeSpendingTrend')));
-    expect(find.byKey(const Key('homeTrendBar_2026_8')), findsOneWidget);
-    expect(find.byKey(const Key('homeTrendBar_2026_9')), findsOneWidget);
-    expect(find.text('Sep · £162.00 spent'), findsOneWidget);
-    expect(find.text('£0.00'), findsNothing);
-    expect(find.text('£50.00'), findsWidgets);
-    expect(find.text('£162.00'), findsWidgets);
-    await _tapAndPump(tester, find.byKey(const Key('homeTrendMonth_2026_7')));
-    await _pumpUntilFound(tester, find.text('Jul · £0.00 spent'));
-    expect(find.text('£0.00'), findsOneWidget);
 
     final serviceRow = find.byKey(Key('homeActivity_service_$serviceId'));
     await _scrollUntilFound(tester, serviceRow);
@@ -868,7 +844,8 @@ void main() {
     );
     expect(find.text('History'), findsWidgets);
 
-    await _tapAndPump(tester, find.byTooltip('Back'));
+    // "History" switches to the History tab; Home is one tap away.
+    await _tapAndPump(tester, find.byKey(const Key('navHome')));
     await _pumpUntilFound(tester, find.byKey(const Key('homeDashboardList')));
 
     final activityRow = find.byKey(Key('homeActivity_refuel_$refuelId'));
@@ -907,7 +884,7 @@ void main() {
     final controller = await _pumpApp(
       tester,
       services,
-      find.byKey(const Key('homeMonthSpendMetric')),
+      find.byKey(const Key('homeFirstRecordCard')),
       now: now,
     );
     await tester.runAsync(() => controller.setThemeMode(ThemeMode.dark));
@@ -915,28 +892,14 @@ void main() {
 
     expect(find.text(longVehicleName), findsWidgets);
     expect(find.text('1,234,567 mi'), findsWidgets);
+    // Only the starting odometer: one "first refuel" card, no stats yet.
+    expect(find.byKey(const Key('homeFirstRecordCard')), findsOneWidget);
+    expect(find.byKey(const Key('homeMonthSpendMetric')), findsNothing);
+    expect(find.byKey(const Key('homeEconomyValue')), findsNothing);
     expect(
-      find.descendant(
-        of: find.byKey(const Key('homeFuelPriceMetric')),
-        matching: find.text('No fuel data'),
-      ),
+      find.text('Nothing due — add your MOT, insurance or tax dates'),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('homeFuelEconomyMetric')),
-        matching: find.text('Not enough data'),
-      ),
-      findsOneWidget,
-    );
-    await _scrollUntilFound(tester, find.text('No maintenance due soon'));
-    expect(find.byKey(const Key('homeMaintenanceProgress')), findsNothing);
-    await _scrollUntilFound(
-      tester,
-      find.byKey(const Key('homeSpendingTrendEmpty')),
-    );
-
-    expect(find.text('No spending trend yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1313,7 +1276,7 @@ void main() {
     );
     expect(controller.selectedVehicle?.id, vehicle.id);
 
-    await _tapAndPump(tester, find.text('Reminders').last);
+    await _tapAndPump(tester, find.byKey(const Key('navCare')));
     await _pumpUntilFound(tester, find.byKey(Key('recordService_${oil.id}')));
     expect(find.textContaining('Due now'), findsWidgets);
 
@@ -1502,9 +1465,7 @@ void main() {
       containsAll([DailyActivityType.expense, DailyActivityType.income]),
     );
 
-    await _tapAndPump(tester, find.text('More').last);
-    await _pumpUntilFound(tester, find.text('History'));
-    await _tapAndPump(tester, find.text('History').first);
+    await _tapAndPump(tester, find.byKey(const Key('navHistory')));
     await _pumpUntilFound(tester, find.text('£45.00'));
 
     expect(find.text('£12.00'), findsWidgets);
@@ -1532,6 +1493,8 @@ void main() {
 
     await _openDocumentsScreen(tester);
     expect(find.text('No documents yet'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('emptyAddDocumentButton')));
+    await tester.pump();
     await _tapAndPump(tester, find.byKey(const Key('emptyAddDocumentButton')));
     await _pumpUntilFound(tester, find.byKey(const Key('documentTitleField')));
 
@@ -1570,6 +1533,9 @@ void main() {
     expect(find.text('Insurance policy'), findsWidgets);
     expect(find.textContaining('Expiring soon'), findsWidgets);
 
+    // The Care header sits above the list, so the card may start below it.
+    await tester.ensureVisible(card);
+    await tester.pump();
     await _tapAndPump(tester, card);
     await _pumpUntilFound(
       tester,
@@ -1606,9 +1572,9 @@ void main() {
       hasLength(1),
     );
 
+    // Details close back to Care → Documents; Due is the next segment.
     await _tapBack(tester);
-    await _tapBack(tester);
-    await _tapAndPump(tester, find.text('Reminders').last);
+    await _tapAndPump(tester, find.byKey(const Key('careSegment_due')));
     await _pumpUntilFound(
       tester,
       find.byKey(Key('documentReminder_${document.id}')),
@@ -2549,31 +2515,51 @@ Future<void> _openActionForm(
 }
 
 Future<void> _openMaintenanceScreen(WidgetTester tester) async {
-  await _tapAndPump(tester, find.text('More').last);
-  await _pumpUntilFound(tester, find.byKey(const Key('moreMaintenanceTile')));
-  await _tapAndPump(tester, find.byKey(const Key('moreMaintenanceTile')));
+  await _tapAndPump(tester, find.byKey(const Key('navCare')));
+  await _letCareDueLoad(tester);
+  await _pumpUntilFound(
+    tester,
+    find.byKey(const Key('careSegment_maintenance')),
+  );
+  await _tapAndPump(tester, find.byKey(const Key('careSegment_maintenance')));
   await _pumpUntilFound(tester, find.byKey(const Key('maintenanceAddButton')));
 }
 
 Future<void> _openVehiclesScreen(WidgetTester tester) async {
-  await _tapAndPump(tester, find.text('More').last);
-  await _pumpUntilFound(tester, find.text('Vehicles'));
-  await _tapAndPump(tester, find.text('Vehicles').first);
+  await _tapAndPump(tester, find.byKey(const Key('homeVehiclesDataButton')));
+  await _pumpUntilFound(
+    tester,
+    find.byKey(const Key('vehiclesDataManageVehicles')),
+  );
+  await _tapAndPump(
+    tester,
+    find.byKey(const Key('vehiclesDataManageVehicles')),
+  );
   await _pumpUntilFound(tester, find.text('Active vehicles'));
 }
 
 Future<void> _openHistoryScreen(WidgetTester tester) async {
-  await _tapAndPump(tester, find.text('More').last);
-  await _pumpUntilFound(tester, find.text('History'));
-  await _tapAndPump(tester, find.text('History').first);
+  await _tapAndPump(tester, find.byKey(const Key('navHistory')));
   await _pumpUntilFound(tester, find.byKey(const Key('historyFilterField')));
 }
 
 Future<void> _openDocumentsScreen(WidgetTester tester) async {
-  await _tapAndPump(tester, find.text('More').last);
-  await _scrollUntilFound(tester, find.byKey(const Key('moreDocumentsTile')));
-  await _tapAndPump(tester, find.byKey(const Key('moreDocumentsTile')));
+  await _tapAndPump(tester, find.byKey(const Key('navCare')));
+  await _letCareDueLoad(tester);
+  await _pumpUntilFound(tester, find.byKey(const Key('careSegment_documents')));
+  await _tapAndPump(tester, find.byKey(const Key('careSegment_documents')));
   await _pumpUntilFound(tester, find.byKey(const Key('documentsLoaded')));
+}
+
+/// Care opens on Due, which starts loading reminders; let that finish so no
+/// database work is still pending when a short test ends.
+Future<void> _letCareDueLoad(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 Future<void> _tapBack(WidgetTester tester) async {

@@ -90,6 +90,23 @@ class OdometerRepository {
     return value == null ? null : value as int;
   }
 
+  /// The highest reading and where it came from (refuel, service, manual …).
+  /// Uses `idx_odometer_vehicle_reading`; ties go to the newest event.
+  Future<OdometerEntry?> latestReadingForVehicle(
+    String vehicleId, {
+    sqflite.DatabaseExecutor? executor,
+  }) async {
+    final db = await _executor(executor);
+    final rows = await db.query(
+      'odometer_entries',
+      where: 'vehicle_id = ?',
+      whereArgs: [vehicleId],
+      orderBy: 'odometer DESC, event_datetime DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : OdometerEntry.fromMap(rows.first);
+  }
+
   Future<List<OdometerEntry>> recentForVehicle(
     String vehicleId, {
     int limit = 5,

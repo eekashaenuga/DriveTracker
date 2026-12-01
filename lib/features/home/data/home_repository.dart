@@ -3,6 +3,7 @@ import '../../documents/domain/vehicle_document.dart';
 import '../../../core/utilities/validation_exception.dart';
 import '../../daily_records/data/activity_repository.dart';
 import '../../daily_records/data/financial_summary_repository.dart';
+import '../../daily_records/data/income_repository.dart';
 import '../../daily_records/data/refuel_repository.dart';
 import '../../daily_records/domain/fuel_economy_calculator.dart';
 import '../../maintenance/data/maintenance_item_repository.dart';
@@ -12,11 +13,13 @@ import '../../maintenance/domain/maintenance_reminder_engine.dart';
 import '../../odometer/data/odometer_repository.dart';
 import '../../vehicles/data/vehicle_repository.dart';
 import '../../vehicles/domain/vehicle.dart';
+import '../domain/coming_up.dart';
 import '../domain/vehicle_dashboard.dart';
 
 class HomeRepository {
   HomeRepository({
     this.documentRepository,
+    this.incomeRepository,
     required this.vehicleRepository,
     required this.odometerRepository,
     required this.refuelRepository,
@@ -28,6 +31,7 @@ class HomeRepository {
   }) : _reminderEngine = reminderEngine ?? const MaintenanceReminderEngine();
 
   final DocumentRepository? documentRepository;
+  final IncomeRepository? incomeRepository;
   final VehicleRepository vehicleRepository;
   final OdometerRepository odometerRepository;
   final RefuelRepository refuelRepository;
@@ -47,9 +51,11 @@ class HomeRepository {
     }
     final asOf = now ?? DateTime.now();
 
-    final currentOdometer = await odometerRepository.currentOdometerForVehicle(
+    // The highest reading (same value as MAX(odometer)) plus its source.
+    final latestReading = await odometerRepository.latestReadingForVehicle(
       vehicleId,
     );
+    final currentOdometer = latestReading?.odometer;
     final recentOdometerEntries = await odometerRepository.recentForVehicle(
       vehicleId,
       limit: 6,
@@ -60,9 +66,19 @@ class HomeRepository {
     final monthSpendMinor = spendingTrend.last.amountMinor;
     final latestRefuel = await financialSummaryRepository
         .latestRefuelForVehicle(vehicleId);
-    final latestFuelEconomyInterval = await _latestFuelEconomyInterval(
+    final economySummary = await _economySummary(
       vehicleId,
       vehicle.distanceUnit,
+    );
+    final latestFuelEconomyInterval = economySummary?.latest;
+    final monthStart = DateTime(asOf.year, asOf.month);
+    final monthSpend = MonthSpend.fromCategories(
+      monthStart,
+      await financialSummaryRepository.spendByCategoryBetween(
+        vehicleId,
+        startInclusive: monthStart,
+        endExclusive: DateTime(asOf.year, asOf.month + 1),
+      ),
     );
     final recentActivity = await activityRepository.listForVehicle(
       vehicleId,
@@ -106,6 +122,17 @@ class HomeRepository {
                 : severity;
           });
     final nextDocumentAttention = documentReminders.firstOrNull;
+    final undatedDocuments =
+        await documentRepository?.activeUndatedForVehicle(vehicleId) ??
+        <VehicleDocument>[];
+    final comingUp = ComingUpItem.build(
+      reminders: reminders,
+      datedDocuments: documents,
+      undatedDocuments: undatedDocuments,
+      asOf: asOf,
+    );
+    final latestTemplatedIncome = await incomeRepository
+        ?.latestTemplatedForVehicle(vehicleId);
 
     return VehicleDashboard(
       vehicle: vehicle,
@@ -118,15 +145,23 @@ class HomeRepository {
       nextMaintenanceAttention: nextMaintenanceAttention,
       nextDocumentAttention: nextDocumentAttention,
       spendingTrend: spendingTrend,
+      latestOdometerReading: latestReading,
+      monthSpend: monthSpend,
+      economySummary: economySummary,
+      comingUp: comingUp,
+      latestRefuel: latestRefuel,
+      latestTemplatedIncome: latestTemplatedIncome,
+      hasRecords: await vehicleRepository.hasMoneyRecords(vehicleId),
     );
   }
 
-  /// The latest full-to-full interval without reading the whole history.
-  Future<FuelEconomyInterval?> _latestFuelEconomyInterval(
+  /// The latest full-to-full interval and a recent average, without reading
+  /// the whole history.
+  Future<FuelEconomySummary?> _economySummary(
     String vehicleId,
     DistanceUnit distanceUnit,
   ) {
-    return FuelEconomyCalculator.latestValidIntervalPaged(
+    return FuelEconomyCalculator.latestSummaryPaged(
       newestFirst: (limit) =>
           refuelRepository.listForVehicle(vehicleId, limit: limit),
       distanceUnit: distanceUnit,

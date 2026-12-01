@@ -569,9 +569,11 @@ void main() {
           child: const MaterialApp(home: HomeScreen()),
         ),
       );
-      await waitM3(t, find.textContaining('Tax: Tax record'));
-      expect(find.textContaining('· Due '), findsWidgets);
-      expect(find.textContaining('· Expires '), findsNothing);
+      // Stage 1 Home: tax is "due", never "expires", and shows days left.
+      await waitM3(t, find.text('Vehicle tax due'));
+      expect(find.text('5 Jun 2026'), findsOneWidget);
+      expect(find.text('4 days'), findsOneWidget);
+      expect(find.textContaining('xpire'), findsNothing);
       await t.pumpWidget(const SizedBox());
       c.dispose();
     },
