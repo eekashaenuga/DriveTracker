@@ -20,6 +20,29 @@ enum RefuelEntryMode {
   }
 }
 
+/// "Repeat a recent one": what may be copied from the last refuel. Odometer,
+/// litres, total and date are deliberately absent and are never pre-filled.
+class RefuelPrefill {
+  const RefuelPrefill({
+    required this.fuelType,
+    required this.isFullTank,
+    this.station,
+    this.unitPriceMicrosPerLitre,
+  });
+
+  factory RefuelPrefill.fromRefuel(Refuel refuel) => RefuelPrefill(
+    station: refuel.station,
+    fuelType: refuel.fuelType,
+    isFullTank: refuel.isFullTank,
+    unitPriceMicrosPerLitre: refuel.unitPriceMicrosPerLitre,
+  );
+
+  final String? station;
+  final FuelType fuelType;
+  final bool isFullTank;
+  final int? unitPriceMicrosPerLitre;
+}
+
 class RefuelDraft {
   const RefuelDraft({
     required this.vehicleId,

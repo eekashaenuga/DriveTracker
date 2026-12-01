@@ -23,11 +23,15 @@ class IncomeActivityFields extends StatefulWidget {
     required this.categoryId,
     required this.grossMinor,
     this.original,
+    this.initialType,
   });
   final String? vehicleId, categoryId;
   final DistanceUnit unit;
   final int? grossMinor;
   final Income? original;
+
+  /// A template chosen before the form opened; treated as the user's choice.
+  final IncomeActivityType? initialType;
   @override
   State<IncomeActivityFields> createState() => IncomeActivityFieldsState();
 }
@@ -68,7 +72,14 @@ class IncomeActivityFieldsState extends State<IncomeActivityFields>
     super.initState();
     final a =
         widget.original?.activity ??
-        IncomeActivity(type: IncomeActivityType.suggested(widget.categoryId));
+        IncomeActivity(
+          type:
+              widget.initialType ??
+              IncomeActivityType.suggested(widget.categoryId),
+        );
+    if (widget.original == null && widget.initialType != null) {
+      _manualType = true;
+    }
     type = a.type;
     breakdown = a.hasBreakdown;
     complete = a.directCostsComplete;

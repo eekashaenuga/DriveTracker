@@ -1,5 +1,6 @@
 import '../../../shared/widgets/dt_load_error.dart';
 import 'income_activity_fields.dart';
+import '../domain/income_activity.dart';
 import '../domain/expense.dart';
 
 import 'package:flutter/material.dart';
@@ -25,9 +26,18 @@ import '../domain/record_category.dart';
 import 'category_name_dialog.dart';
 
 class IncomeFormScreen extends StatefulWidget {
-  const IncomeFormScreen({this.income, super.key});
+  const IncomeFormScreen({
+    this.income,
+    this.initialTemplate,
+    this.initialCategoryId,
+    super.key,
+  });
 
   final Income? income;
+
+  /// New income only: "Repeat a recent one" opens with this template.
+  final IncomeActivityType? initialTemplate;
+  final String? initialCategoryId;
 
   @override
   State<IncomeFormScreen> createState() => _IncomeFormScreenState();
@@ -58,7 +68,7 @@ class _IncomeFormScreenState extends State<IncomeFormScreen> {
     final income = widget.income;
     _eventDateTime = income?.eventDateTime.toLocal() ?? DateTime.now();
     _vehicleId = income?.vehicleId;
-    _categoryId = income?.categoryId;
+    _categoryId = income?.categoryId ?? widget.initialCategoryId;
     if (income != null) {
       _amountController.text = ScaledDecimal.format(
         income.amountMinor,
@@ -281,6 +291,9 @@ class _IncomeFormScreenState extends State<IncomeFormScreen> {
                   categoryId: _categoryId,
                   grossMinor: MoneyAmount.parseMinor(_amountController.text),
                   original: widget.income,
+                  initialType: widget.income == null
+                      ? widget.initialTemplate
+                      : null,
                 ),
                 _DateTimeTile(
                   label: 'Date/time',

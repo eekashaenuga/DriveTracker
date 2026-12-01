@@ -23,9 +23,12 @@ import '../domain/refuel.dart';
 enum _UnitPriceMode { pencePerLitre, poundsPerLitre }
 
 class RefuelFormScreen extends StatefulWidget {
-  const RefuelFormScreen({this.refuel, super.key});
+  const RefuelFormScreen({this.refuel, this.prefill, super.key});
 
   final Refuel? refuel;
+
+  /// New refuel only: station, fuel, full-tank and price from a recent one.
+  final RefuelPrefill? prefill;
 
   @override
   State<RefuelFormScreen> createState() => _RefuelFormScreenState();
@@ -93,6 +96,18 @@ class _RefuelFormScreenState extends State<RefuelFormScreen> {
       _stationController.text = refuel.station ?? '';
       _notesController.text = refuel.notes ?? '';
     }
+    final prefill = refuel == null ? widget.prefill : null;
+    if (prefill != null) {
+      _isFullTank = prefill.isFullTank;
+      _stationController.text = prefill.station ?? '';
+      final price = prefill.unitPriceMicrosPerLitre;
+      if (price != null && price > 0) {
+        // The price counts as one of the "enter any two" values.
+        _fuelValues = FuelEntryValues(unitPriceMicrosPerLitre: price);
+        _manualFields = [FuelEntryField.unitPrice];
+        _formatUnitPriceController();
+      }
+    }
   }
 
   @override
@@ -108,10 +123,11 @@ class _RefuelFormScreenState extends State<RefuelFormScreen> {
       return;
     }
     _vehicleId = vehicle.id;
-    _fuelType = vehicle.fuelType;
+    _fuelType = widget.prefill?.fuelType ?? vehicle.fuelType;
     final odometer = controller.currentOdometer;
     _lastOdometer = odometer;
-    if (odometer != null) {
+    // A repeated refuel never pre-fills the odometer.
+    if (odometer != null && widget.prefill == null) {
       _odometerController.text = DTFormatters.wholeNumber(odometer);
     }
   }
