@@ -4,7 +4,6 @@ import 'package:drivetracker/features/daily_records/domain/income_activity.dart'
 import 'package:drivetracker/features/documents/domain/vehicle_document.dart';
 import 'package:drivetracker/features/maintenance/domain/maintenance_item.dart';
 import 'package:drivetracker/features/vehicles/domain/vehicle.dart';
-import 'package:drivetracker/features/vehicles/domain/vehicle_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

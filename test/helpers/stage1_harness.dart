@@ -47,10 +47,11 @@ class Stage1App {
     double textScale = 1.0,
     ThemeMode themeMode = ThemeMode.light,
     bool disableAnimations = false,
+    double devicePixelRatio = 3,
     Finder? ready,
   }) async {
-    tester.view.physicalSize = size * 3;
-    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = size * devicePixelRatio;
+    tester.view.devicePixelRatio = devicePixelRatio;
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     if (disableAnimations) {
       tester.platformDispatcher.accessibilityFeaturesTestValue =

@@ -34,8 +34,7 @@ class HomeScreen extends StatelessWidget {
           child: DTEmptyState(
             icon: Icons.directions_car_filled_rounded,
             title: 'No active vehicle',
-            body:
-                'Add another vehicle to continue tracking, or restore an archived one from Vehicles & data.',
+            body: 'Add another vehicle to continue tracking, or restore an archived one from Vehicles & data.',
             action: DTPrimaryButton(
               label: 'Add vehicle',
               icon: Icons.add_rounded,
@@ -120,68 +119,71 @@ class _Header extends StatelessWidget {
     final registration = (vehicle.registration ?? '').trim();
     return Row(
       children: [
-        Flexible(
-          child: Semantics(
-            button: true,
-            label:
-                'Vehicle: ${vehicle.name}${registration.isEmpty ? '' : ', $registration'}. Switch vehicle',
-            excludeSemantics: true,
-            child: Material(
-              key: const Key('selectedVehicleButton'),
-              color: colors.surfaceContainerLowest,
-              shape: const StadiumBorder(),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: () => showVehicleSelectorSheet(context),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: tones.fuel.container,
-                            shape: BoxShape.circle,
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              button: true,
+              label:
+                  'Vehicle: ${vehicle.name}${registration.isEmpty ? '' : ', $registration'}. Switch vehicle',
+              excludeSemantics: true,
+              child: Material(
+                key: const Key('selectedVehicleButton'),
+                color: colors.surfaceContainerLowest,
+                shape: const StadiumBorder(),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => showVehicleSelectorSheet(context),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: tones.fuel.container,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.directions_car_outlined,
+                              size: 18,
+                              color: tones.fuel.accent,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.directions_car_outlined,
-                            size: 18,
-                            color: tones.fuel.accent,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                vehicle.name,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (registration.isNotEmpty)
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  registration,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
+                                  vehicle.name,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                            ],
+                                if (registration.isNotEmpty)
+                                  Text(
+                                    registration,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: DTSpacing.sm),
-                        Icon(
-                          Icons.expand_more_rounded,
-                          size: 18,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ],
+                          const SizedBox(width: DTSpacing.sm),
+                          Icon(
+                            Icons.expand_more_rounded,
+                            size: 18,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -391,9 +393,8 @@ class _LinkButton extends StatelessWidget {
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: DTSpacing.sm),
-        textStyle: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        textStyle: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(fontWeight: FontWeight.w600),
       ),
       child: Text(label, semanticsLabel: semanticLabel),
     );
@@ -509,7 +510,8 @@ class ComingUpTexts {
     final mileage = item.dueMileage;
     if (item.source == ComingUpSource.maintenance) {
       if (mileage != null && date != null) {
-        detail = 'Due at ${distance(mileage)} or ${DTFormatters.dayMonthYear(date)}';
+        detail =
+            'Due at ${distance(mileage)} or ${DTFormatters.dayMonthYear(date)}';
         spokenDetail =
             'due at ${spokenDistance(mileage)} or ${DTFormatters.spokenDate(date)}';
       } else if (mileage != null) {
@@ -561,8 +563,7 @@ class ComingUpTexts {
     final n = item.daysRemaining ?? 0;
     if (n < 0) {
       final ago = -n;
-      final expired =
-          item.source == ComingUpSource.document && !item.isTax;
+      final expired = item.source == ComingUpSource.document && !item.isTax;
       return ComingUpTexts(
         detail: detail,
         spokenDetail: spokenDetail,
@@ -590,8 +591,8 @@ class ComingUpTexts {
 
   /// One TalkBack sentence: "MOT expires 14 December 2026, 18 days left".
   String sentence(String title) {
-    final joiner = spokenDetail.startsWith('due') ||
-            spokenDetail.startsWith('no ')
+    final joiner =
+        spokenDetail.startsWith('due') || spokenDetail.startsWith('no ')
         ? ', '
         : ' ';
     return '$title$joiner$spokenDetail, $spokenValue';
@@ -641,34 +642,26 @@ class _ComingUpRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: DTSpacing.sm),
-            child: Row(
-              children: [
-                _Badge(badge: item.badge),
-                const SizedBox(width: DTSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        texts.detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+            child: _AdaptiveRow(
+              leading: _Badge(badge: item.badge),
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: DTSpacing.sm),
-                  Flexible(child: trailing),
+                  Text(
+                    texts.detail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
                 ],
-              ],
+              ),
+              trailing: trailing,
             ),
           ),
         ),
@@ -696,14 +689,10 @@ class _ValueLabel extends StatelessWidget {
     );
     final key = Key('homeComingUpValue_${item.recordId}');
     if (item.isOverdue) {
-      return _Pill(
-        key: key,
-        text: text,
-        tone: tones.error,
-        style: style,
-      );
+      return _Pill(key: key, text: text, tone: tones.error, style: style);
     }
-    if (item.measure == ComingUpMeasure.mileage && item.distanceRemaining == 0) {
+    if (item.measure == ComingUpMeasure.mileage &&
+        item.distanceRemaining == 0) {
       return _Pill(key: key, text: text, tone: tones.expense, style: style);
     }
     if (item.measure == ComingUpMeasure.mileage) {
@@ -883,7 +872,8 @@ class _SpendCard extends StatelessWidget {
         : (monthSpend.fuelMinor * 1000 ~/ monthSpend.totalMinor);
     return Semantics(
       button: true,
-      label: 'Spent in $month: $total. Fuel $fuel, other $other. Opens cost insights',
+      label:
+          'Spent in $month: $total. Fuel $fuel, other $other. Opens cost insights',
       excludeSemantics: true,
       child: _Card(
         cardKey: const Key('homeMonthSpendMetric'),
@@ -914,6 +904,7 @@ class _SpendCard extends StatelessWidget {
                 child: ColoredBox(
                   color: colors.surfaceContainer,
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (fuelShare > 0)
                         Expanded(
@@ -1170,20 +1161,17 @@ class _RecentRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final tones = DTCategoryColors.of(context);
     final (tone, icon) = switch (activity.type) {
-      DailyActivityType.refuel => (tones.fuel, Icons.local_gas_station_outlined),
+      DailyActivityType.refuel => (
+        tones.fuel,
+        Icons.local_gas_station_outlined,
+      ),
       DailyActivityType.expense => (tones.expense, Icons.receipt_long_outlined),
       DailyActivityType.service => (tones.service, Icons.build_outlined),
       DailyActivityType.income => (tones.earnings, Icons.attach_money_rounded),
-      DailyActivityType.odometer || DailyActivityType.all => (
-        tones.neutral,
-        Icons.speed_rounded,
-      ),
+      DailyActivityType.odometer ||
+      DailyActivityType.all => (tones.neutral, Icons.speed_rounded),
     };
-    final date = DTFormatters.activityDateTime(activity.eventDateTime, now: now);
-    final detail = [
-      if (activity.subtitle.trim().isNotEmpty) activity.subtitle,
-      date,
-    ].join(' · ');
+    final (title, detail) = recentTexts(activity, now);
     final income = activity.type == DailyActivityType.income;
     final amount = activity.amountMinor == null
         ? (activity.odometer == null
@@ -1193,7 +1181,7 @@ class _RecentRow extends StatelessWidget {
     return Semantics(
       button: true,
       label: [
-        activity.title,
+        title,
         detail,
         if (amount != null) income ? 'earned ${amount.substring(1)}' : amount,
       ].join(', '),
@@ -1209,41 +1197,36 @@ class _RecentRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: DTSpacing.sm),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: tone.container,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, size: 18, color: tone.accent),
+            child: _AdaptiveRow(
+              leading: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: tone.container,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: DTSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        activity.title,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                child: Icon(icon, size: 18, color: tone.accent),
+              ),
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                if (amount != null) ...[
-                  const SizedBox(width: DTSpacing.sm),
-                  Flexible(
-                    child: Text(
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              trailing: amount == null
+                  ? null
+                  : Text(
                       amount,
                       textAlign: TextAlign.end,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -1251,12 +1234,88 @@ class _RecentRow extends StatelessWidget {
                         color: income ? tones.fuel.accent : colors.onSurface,
                       ),
                     ),
-                  ),
-                ],
-              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Title and detail for a Recent row: "Refuel · Full" / "Tesco Extra · 24 Nov".
+(String, String) recentTexts(DailyActivity activity, DateTime now) {
+  final date = DTFormatters.activityDateTime(activity.eventDateTime, now: now);
+  final parts = activity.subtitle
+      .split(' / ')
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toList();
+  var title = activity.title;
+  if (activity.type == DailyActivityType.refuel) {
+    if (parts.remove('Full tank')) title = 'Refuel · Full';
+    if (parts.remove('Partial fill')) title = 'Refuel · Partial';
+  }
+  return (title, [...parts, date].join(' · '));
+}
+
+/// Leading tile, text and a right-hand value. With large text the value moves
+/// under the text so neither is squeezed or cut off.
+class _AdaptiveRow extends StatelessWidget {
+  const _AdaptiveRow({
+    required this.leading,
+    required this.body,
+    required this.trailing,
+  });
+
+  final Widget leading;
+  final Widget body;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = MediaQuery.textScalerOf(context).scale(14) > 21;
+    final value = trailing;
+    return Row(
+      children: [
+        leading,
+        const SizedBox(width: DTSpacing.md),
+        Expanded(
+          child: large && value != null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    body,
+                    const SizedBox(height: DTSpacing.xs),
+                    value,
+                  ],
+                )
+              : body,
+        ),
+        if (!large && value != null) ...[
+          const SizedBox(width: DTSpacing.sm),
+          _Trailing(child: value),
+        ],
+      ],
+    );
+  }
+}
+
+/// Right-hand value of a row: right-aligned, at most ~45% of the row so the
+/// title keeps room; long values wrap instead of being cut off.
+class _Trailing extends StatelessWidget {
+  const _Trailing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width * 0.42),
+      child: Align(
+        alignment: Alignment.centerRight,
+        widthFactor: 1,
+        child: child,
       ),
     );
   }

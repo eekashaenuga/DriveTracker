@@ -9,7 +9,7 @@
 | Q3 | Keep the existing **ISO-8601 text** `created_at` / `updated_at` | No new columns. New tables keep epoch ms. |
 | Q4 | Keep **micros per litre**; the Stage 2 form shows and accepts **0.1p** | No migration. Stage 2 displays rounded to 0.1p and stores micros. |
 
-Q5–Q8 are implementation notes; nothing is pending on them. Q6 (meaning of "dismissed") is still to confirm before the Stage 4 UI.
+Q5–Q8 are implementation notes; nothing is pending on them. Q6 was decided on 2026-12-01 (see below).
 
 ---
 
@@ -64,6 +64,8 @@ The plan uses `INTEGER` ids. All V6 ids are `TEXT`, so `reminder_actions.id`,
 `ON DELETE CASCADE` as the plan says (V6 tables use RESTRICT).
 
 ## Q6 — meaning of "dismissed"
+
+**Decided (2026-12-01, Eekash):** keep the current behaviour. A dismissed reminder stays dismissed until its item is edited or renewed; then it comes back. No change to the scheduler.
 The plan doesn't define how long a dismissal lasts. Implemented: a `dismissed`
 action silences a target's notifications until the target is edited or renewed
 (`updated_at` later than the action), or until a newer action replaces it. A

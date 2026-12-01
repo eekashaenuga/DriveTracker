@@ -54,7 +54,7 @@ MaintenanceReminder _mileage(
   nextMileageDue: due,
   nextDateDue: dateDue,
   milesRemaining: left,
-  daysRemaining: dateDue == null ? null : dateDue.difference(_asOf).inDays,
+  daysRemaining: dateDue?.difference(_asOf).inDays,
 );
 
 MaintenanceReminder _dated(

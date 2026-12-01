@@ -352,10 +352,6 @@ Future<void> _tapKey(WidgetTester tester, Key key) {
   return _tapAndPump(tester, find.byKey(key));
 }
 
-Future<void> _tapText(WidgetTester tester, String text) {
-  return _tapAndPump(tester, find.text(text).last);
-}
-
 Future<void> _tapMode(WidgetTester tester, String text) async {
   final finder = find.text(text).last;
   if (finder.hitTestable().evaluate().isEmpty) {
