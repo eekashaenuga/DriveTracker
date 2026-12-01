@@ -78,7 +78,7 @@ Acceptance: "≥5× faster **or** under 100 ms, whichever is less strict". Home 
 
 ## Deferred or worth knowing
 
-1. **Decisions needed (OPEN_QUESTIONS.md):** Q1 `fuel_type` can't be NULL ("not recorded" needs a sentinel); Q2 legacy units set to L / UK MPG; Q3 timestamps stay ISO text; Q4 price stays in micros; Q6 meaning of "dismissed".
+1. **Decided (OPEN_QUESTIONS.md):** Q1 fuel type stays required; Q2 legacy units stay L / UK MPG; Q3 timestamps stay ISO text; Q4 price stays in micros, shown to 0.1p. Still open: Q6, the meaning of "dismissed" (needed before Stage 4).
 2. "Coming up" is not one LIMIT query per source. Maintenance due dates come from the reminder engine, not SQL, so maintenance is batched instead. Documents were already one query.
 3. "Records changed since backup" can't see deletions (no tombstones). The backup itself is always complete.
 4. The old V1.2 `drive_tracker_safety_backups/` folder is left alone; nothing is deleted.

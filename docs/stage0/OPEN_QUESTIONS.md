@@ -1,5 +1,18 @@
 # Stage 0 — open questions and conflicts
 
+## Decisions (Eekash, 2026-12-01)
+
+| Q | Decision | Effect |
+|---|---|---|
+| Q1 | Fuel type stays **required**; no "Not recorded" option | No schema change. Stage 1/2 forms always ask for a fuel type. |
+| Q2 | Keep existing vehicles on **L and UK MPG** | V7 migration unchanged. Units are always explicit per vehicle. |
+| Q3 | Keep the existing **ISO-8601 text** `created_at` / `updated_at` | No new columns. New tables keep epoch ms. |
+| Q4 | Keep **micros per litre**; the Stage 2 form shows and accepts **0.1p** | No migration. Stage 2 displays rounded to 0.1p and stores micros. |
+
+Q5–Q8 are implementation notes; nothing is pending on them. Q6 (meaning of "dismissed") is still to confirm before the Stage 4 UI.
+
+---
+
 Each item compares the plan with the real V6 code (see `SCHEMA_V6_INVENTORY.md`).
 I skipped only the conflicting part and carried on with the rest. Nothing here
 blocks Stage 0, but Q1–Q4 need Eekash's decision before Stage 1/2 rely on them.
