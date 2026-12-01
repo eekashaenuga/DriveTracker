@@ -14,22 +14,39 @@ Future<void> loadGoldenFonts() async {
   }
   await jakarta.load();
 
-  final root =
-      Platform.environment['FLUTTER_ROOT'] ??
-      p.dirname(p.dirname(Platform.resolvedExecutable));
-  final icons = File(
+  final icons = _materialIconsFont();
+  if (icons != null) {
+    final loader = FontLoader('MaterialIcons')
+      ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+    await loader.load();
+  }
+}
+
+/// Finds the SDK's Material Icons font. `FLUTTER_ROOT` is used when set;
+/// otherwise walk up from the test runner binary (its depth under the SDK
+/// differs between Windows, macOS and Linux) until `bin/cache` appears.
+File? _materialIconsFont() {
+  File fontUnder(String root) => File(
     p.join(
       root,
       'bin',
       'cache',
       'artifacts',
       'material_fonts',
-      'materialicons-regular.otf',
+      'MaterialIcons-Regular.otf',
     ),
   );
-  if (icons.existsSync()) {
-    final loader = FontLoader('MaterialIcons')
-      ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
-    await loader.load();
+
+  final envRoot = Platform.environment['FLUTTER_ROOT'];
+  if (envRoot != null && fontUnder(envRoot).existsSync()) {
+    return fontUnder(envRoot);
+  }
+  var dir = p.dirname(Platform.resolvedExecutable);
+  while (true) {
+    final candidate = fontUnder(dir);
+    if (candidate.existsSync()) return candidate;
+    final parent = p.dirname(dir);
+    if (parent == dir) return null;
+    dir = parent;
   }
 }
