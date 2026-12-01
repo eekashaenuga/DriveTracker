@@ -4,6 +4,7 @@ enum FuelType {
   petrol('Petrol', 'PETROL'),
   diesel('Diesel', 'DIESEL'),
   hybrid('Hybrid', 'HYBRID'),
+  pluginHybrid('Plug-in hybrid', 'PLUGIN_HYBRID'),
   electric('Electric', 'ELECTRIC'),
   lpg('LPG', 'LPG'),
   other('Other', 'OTHER');
@@ -39,7 +40,48 @@ enum DistanceUnit {
   }
 }
 
+/// Per-vehicle fuel volume display unit (schema V7 `vehicles.volume_unit`).
+/// Stored volumes are always millilitres; this only affects display/entry.
+enum VolumeUnit {
+  litres('L'),
+  ukGallons('gal_uk'),
+  usGallons('gal_us');
+
+  const VolumeUnit(this.storageValue);
+
+  final String storageValue;
+
+  static VolumeUnit? fromStorage(Object? value) {
+    for (final unit in values) {
+      if (unit.storageValue == value) return unit;
+    }
+    return null;
+  }
+}
+
+/// Per-vehicle economy display unit (schema V7 `vehicles.economy_unit`).
+enum EconomyUnit {
+  ukMpg('mpg_uk'),
+  usMpg('mpg_us'),
+  litresPer100Km('l_per_100km'),
+  kmPerLitre('km_per_l');
+
+  const EconomyUnit(this.storageValue);
+
+  final String storageValue;
+
+  static EconomyUnit? fromStorage(Object? value) {
+    for (final unit in values) {
+      if (unit.storageValue == value) return unit;
+    }
+    return null;
+  }
+}
+
 class Vehicle {
+  /// V1.2 only supported GBP; it is the documented default for V7.
+  static const defaultCurrencyCode = 'GBP';
+
   const Vehicle({
     required this.id,
     required this.name,
@@ -63,6 +105,9 @@ class Vehicle {
     this.purchasePrice,
     this.seller,
     this.notes,
+    this.currencyCode = defaultCurrencyCode,
+    this.volumeUnit = VolumeUnit.litres,
+    this.economyUnit = EconomyUnit.ukMpg,
   });
 
   final String id;
@@ -87,6 +132,15 @@ class Vehicle {
   final bool isArchived;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// ISO 4217 code. Locked once the vehicle has any money record.
+  final String currencyCode;
+
+  /// `null` only if a row was written without one; treat as litres.
+  final VolumeUnit? volumeUnit;
+
+  /// `null` only if a row was written without one; treat as UK MPG.
+  final EconomyUnit? economyUnit;
 
   /// Derived only; purchase_price remains the canonical persisted value.
   int? get acquisitionCostMinor {
@@ -132,7 +186,41 @@ class Vehicle {
       'is_archived': isArchived ? 1 : 0,
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
+      'currency_code': currencyCode,
+      'volume_unit': volumeUnit?.storageValue,
+      'economy_unit': economyUnit?.storageValue,
     };
+  }
+
+  /// Copies V7-only settings that the V1.2 form does not edit.
+  Vehicle withV7SettingsFrom(Vehicle other) {
+    return Vehicle(
+      id: id,
+      name: name,
+      make: make,
+      model: model,
+      fuelType: fuelType,
+      distanceUnit: distanceUnit,
+      isArchived: isArchived,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      year: year,
+      registration: registration,
+      photoPath: photoPath,
+      trim: trim,
+      engine: engine,
+      transmission: transmission,
+      vin: vin,
+      colour: colour,
+      purchaseDate: purchaseDate,
+      purchaseMileage: purchaseMileage,
+      purchasePrice: purchasePrice,
+      seller: seller,
+      notes: notes,
+      currencyCode: other.currencyCode,
+      volumeUnit: other.volumeUnit,
+      economyUnit: other.economyUnit,
+    );
   }
 
   factory Vehicle.fromMap(Map<String, Object?> map) {
@@ -159,6 +247,9 @@ class Vehicle {
       isArchived: map['is_archived'] == 1,
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: DateTime.parse(map['updated_at'] as String),
+      currencyCode: map['currency_code'] as String? ?? defaultCurrencyCode,
+      volumeUnit: VolumeUnit.fromStorage(map['volume_unit']),
+      economyUnit: EconomyUnit.fromStorage(map['economy_unit']),
     );
   }
 

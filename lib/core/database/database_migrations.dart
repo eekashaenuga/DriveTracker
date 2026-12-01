@@ -1,9 +1,40 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 
 class DatabaseMigrations {
   const DatabaseMigrations._();
 
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
+
+  /// Test-only hook called between V7 migration steps. Throwing from it
+  /// simulates an interrupted upgrade; sqflite runs version changes in a
+  /// transaction, so the database must stay at its previous version.
+  @visibleForTesting
+  static void Function(int step)? debugV7StepHook;
+
+  /// Allowed `vehicles.volume_unit` values (V7).
+  static const volumeUnits = ['L', 'gal_uk', 'gal_us'];
+
+  /// Allowed `vehicles.economy_unit` values (V7).
+  static const economyUnits = ['mpg_uk', 'mpg_us', 'l_per_100km', 'km_per_l'];
+
+  /// Allowed `refuels.entry_mode` values (V7): which pair the user typed.
+  static const refuelEntryModes = [
+    'litres_price',
+    'litres_total',
+    'price_total',
+  ];
+
+  static const _v7Indexes = [
+    'idx_refuels_vehicle_event_id',
+    'idx_refuels_vehicle_full_event',
+    'idx_expenses_vehicle_event_id',
+    'idx_income_vehicle_event_id',
+    'idx_services_vehicle_event_id',
+    'idx_odometer_vehicle_event_id',
+    'idx_reminder_actions_target',
+    'idx_reminder_actions_vehicle',
+  ];
 
   static const _allTables = [
     'vehicles',
@@ -19,9 +50,21 @@ class DatabaseMigrations {
     'documents',
     'attachments',
     'income_activity_expenses',
+    'reminder_actions',
+    'app_meta',
   ];
 
   static const _requiredColumnsByTable = <String, List<String>>{
+    'reminder_actions': [
+      'id',
+      'vehicle_id',
+      'target_type',
+      'target_id',
+      'action',
+      'snooze_until',
+      'created_at',
+    ],
+    'app_meta': ['key', 'value', 'updated_at'],
     'income_activity_expenses': ['income_id', 'expense_id', 'created_at'],
     'vehicles': [
       'id',
@@ -201,7 +244,8 @@ class DatabaseMigrations {
 
   static List<String> requiredTablesFor(int version) {
     _checkSupportedVersion(version);
-    if (version >= 6) return _allTables;
+    if (version >= 7) return _allTables;
+    if (version == 6) return _allTables.take(13).toList();
     if (version >= 4) {
       return _allTables.take(12).toList();
     }
@@ -220,6 +264,7 @@ class DatabaseMigrations {
       return [
         ..._allIndexes,
         if (version >= 6) 'idx_income_activity_expenses_income',
+        if (version >= 7) ..._v7Indexes,
       ];
     }
     if (version == 3) {
@@ -306,6 +351,7 @@ class DatabaseMigrations {
       await _createV5(db);
     }
     if (version >= 6) await _createV6(db);
+    if (version >= 7) await _createV7(db, createdAtMillis: _nowMillis());
   }
 
   static Future<void> migrate(
@@ -329,6 +375,9 @@ class DatabaseMigrations {
           break;
         case 6:
           await _createV6(db);
+          break;
+        case 7:
+          await _createV7(db, createdAtMillis: _nowMillis());
           break;
         default:
           throw StateError(
@@ -793,6 +842,104 @@ class DatabaseMigrations {
     }
   }
 
+  static int _nowMillis() => DateTime.now().toUtc().millisecondsSinceEpoch;
+
+  /// V1.3 schema. Additive only: new nullable/defaulted columns, two new
+  /// tables and new indexes. No existing column, value or index is altered,
+  /// except filling the two brand-new unit columns (see OPEN_QUESTIONS Q2).
+  static Future<void> _createV7(
+    sqflite.DatabaseExecutor db, {
+    required int createdAtMillis,
+  }) async {
+    void step(int value) => debugV7StepHook?.call(value);
+
+    // 2.1 Per-vehicle currency and units. V1.2 only supported GBP, litres and
+    // UK MPG, so these are facts for existing vehicles, not guesses.
+    await db.execute(
+      "ALTER TABLE vehicles ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'GBP' CHECK (length(currency_code) = 3 AND currency_code = upper(currency_code))",
+    );
+    await db.execute(
+      "ALTER TABLE vehicles ADD COLUMN volume_unit TEXT CHECK (volume_unit IS NULL OR volume_unit IN ('L','gal_uk','gal_us'))",
+    );
+    await db.execute(
+      "ALTER TABLE vehicles ADD COLUMN economy_unit TEXT CHECK (economy_unit IS NULL OR economy_unit IN ('mpg_uk','mpg_us','l_per_100km','km_per_l'))",
+    );
+    step(1);
+    await db.execute(
+      "UPDATE vehicles SET volume_unit = 'L', economy_unit = 'mpg_uk' WHERE volume_unit IS NULL AND economy_unit IS NULL",
+    );
+    step(2);
+
+    // 2.6 Refuel "enter any two": which pair was typed. Legacy rows: NULL.
+    await db.execute(
+      "ALTER TABLE refuels ADD COLUMN entry_mode TEXT CHECK (entry_mode IS NULL OR entry_mode IN ('litres_price','litres_total','price_total'))",
+    );
+    step(3);
+
+    // 2.3 Reminder actions (written from Stage 4).
+    await db.execute('''
+      CREATE TABLE reminder_actions (
+        id TEXT PRIMARY KEY,
+        vehicle_id TEXT NOT NULL REFERENCES vehicles (id) ON UPDATE CASCADE ON DELETE CASCADE,
+        target_type TEXT NOT NULL CHECK (target_type IN ('document', 'maintenance_item')),
+        target_id TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('snoozed', 'dismissed')),
+        snooze_until INTEGER CHECK (snooze_until IS NULL OR snooze_until >= 0),
+        created_at INTEGER NOT NULL,
+        CHECK (action != 'snoozed' OR snooze_until IS NOT NULL)
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_reminder_actions_target
+      ON reminder_actions (target_type, target_id, created_at DESC)
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_reminder_actions_vehicle
+      ON reminder_actions (vehicle_id)
+    ''');
+    step(4);
+
+    // 2.4 App metadata / data-safety state.
+    await db.execute('''
+      CREATE TABLE app_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.rawInsert(
+      'INSERT INTO app_meta (key, value, updated_at) '
+      "SELECT 'onboarding_completed_at', ?, ? "
+      'WHERE EXISTS (SELECT 1 FROM vehicles)',
+      [
+        DateTime.fromMillisecondsSinceEpoch(
+          createdAtMillis,
+          isUtc: true,
+        ).toIso8601String(),
+        createdAtMillis,
+      ],
+    );
+    step(5);
+
+    // 2.5 Indexes matching History keyset order and fuel-chain lookups.
+    for (final (name, table) in const [
+      ('idx_refuels_vehicle_event_id', 'refuels'),
+      ('idx_expenses_vehicle_event_id', 'expenses'),
+      ('idx_income_vehicle_event_id', 'income_records'),
+      ('idx_services_vehicle_event_id', 'services'),
+      ('idx_odometer_vehicle_event_id', 'odometer_entries'),
+    ]) {
+      await db.execute(
+        'CREATE INDEX $name ON $table (vehicle_id, event_datetime DESC, id DESC)',
+      );
+    }
+    await db.execute('''
+      CREATE INDEX idx_refuels_vehicle_full_event
+      ON refuels (vehicle_id, is_full_tank, event_datetime DESC)
+    ''');
+    step(6);
+  }
+
   static Future<void> _validateColumns(
     sqflite.DatabaseExecutor db,
     String table,
@@ -823,6 +970,12 @@ class DatabaseMigrations {
               'reimbursement_rate_unit',
               'direct_costs_complete',
             ],
+            if (version >= 7 && table == 'vehicles') ...[
+              'currency_code',
+              'volume_unit',
+              'economy_unit',
+            ],
+            if (version >= 7 && table == 'refuels') 'entry_mode',
           ];
     if (expectedColumns == null) {
       throw StateError('No schema column contract registered for "$table".');

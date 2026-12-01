@@ -55,6 +55,7 @@ import '../features/odometer/data/odometer_repository.dart';
 import '../features/odometer/domain/odometer_entry.dart';
 import '../features/odometer/domain/odometer_policy.dart';
 import '../features/odometer/domain/odometer_service.dart';
+import '../features/reminders/data/reminder_action_repository.dart';
 import '../features/reminders/domain/reminder_notification_scheduler.dart';
 import '../features/settings/data/settings_repository.dart';
 import '../features/vehicles/data/vehicle_repository.dart';
@@ -185,6 +186,7 @@ class DriveTrackerController extends ChangeNotifier {
       maintenanceItemService: _maintenanceItemService,
       documentRepository: _documentRepository,
       clock: _clock,
+      reminderActionRepository: ReminderActionRepository(_database),
     );
   }
 

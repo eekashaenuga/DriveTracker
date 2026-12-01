@@ -122,7 +122,7 @@ class VehicleService {
       isArchived: existing.isArchived,
       createdAt: existing.createdAt,
       updatedAt: now,
-    );
+    ).withV7SettingsFrom(existing);
 
     await database.transaction((txn) async {
       if (distanceUnitChanged) {
@@ -174,6 +174,32 @@ class VehicleService {
       );
     });
 
+    final updated = await vehicleRepository.getById(vehicleId);
+    return updated ?? (throw const ValidationException(['Vehicle not found.']));
+  }
+
+  /// Changes a vehicle's ISO 4217 currency. Blocked once any money record
+  /// exists for the vehicle: amounts are never silently converted.
+  Future<Vehicle> updateVehicleCurrency(
+    String vehicleId,
+    String currencyCode,
+  ) async {
+    final code = currencyCode.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{3}$').hasMatch(code)) {
+      throw const ValidationException(['Choose a valid currency.']);
+    }
+    final now = _clock().toUtc();
+    await database.transaction((txn) async {
+      final existing = await vehicleRepository.getById(
+        vehicleId,
+        executor: txn,
+      );
+      if (existing == null) {
+        throw const ValidationException(['Vehicle not found.']);
+      }
+      if (existing.currencyCode == code) return;
+      await vehicleRepository.setCurrency(vehicleId, code, now, executor: txn);
+    });
     final updated = await vehicleRepository.getById(vehicleId);
     return updated ?? (throw const ValidationException(['Vehicle not found.']));
   }

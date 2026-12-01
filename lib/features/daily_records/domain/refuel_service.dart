@@ -65,6 +65,7 @@ class RefuelService {
       notes: DailyRecordValidation.cleanOptional(draft.notes),
       createdAt: now,
       updatedAt: now,
+      entryMode: draft.entryMode,
     );
 
     await database.transaction((txn) async {
@@ -106,6 +107,7 @@ class RefuelService {
       notes: DailyRecordValidation.cleanOptional(draft.notes),
       createdAt: existing.createdAt,
       updatedAt: now,
+      entryMode: draft.entryMode ?? existing.entryMode,
     );
 
     await database.transaction((txn) async {

@@ -128,7 +128,7 @@ void main() {
     final manifest = (await _safety(target).inspectBackupFile(backup.file.path))
         .manifest;
     expect(manifest.backupFormatVersion, 1);
-    expect(manifest.schemaVersion, 6);
+    expect(manifest.schemaVersion, 7);
     await _safety(target).restoreBackupFromFile(backup.file.path);
     for (var i = 0; i < 2; i++) {
       await target.database.close();
@@ -184,7 +184,7 @@ DataSafetyService _safety(TestServices s) => DataSafetyService(
 );
 
 Future<void> _assertHealth(Database db) async {
-  expect(await DatabaseMigrations.validateSchema(db), 6);
+  expect(await DatabaseMigrations.validateSchema(db), 7);
   expect(await db.rawQuery('PRAGMA foreign_keys'), [
     {'foreign_keys': 1},
   ]);
@@ -192,7 +192,12 @@ Future<void> _assertHealth(Database db) async {
     (await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
     )).map((r) => r['name']),
-    unorderedEquals([...fixtureTables, 'income_activity_expenses']),
+    unorderedEquals([
+      ...fixtureTables,
+      'income_activity_expenses',
+      'reminder_actions',
+      'app_meta',
+    ]),
     reason: 'Only domain tables belong in this compatibility database',
   );
   expect(await db.rawQuery('PRAGMA integrity_check'), [

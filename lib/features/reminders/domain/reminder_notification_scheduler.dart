@@ -1,4 +1,6 @@
 import 'date_reminder_schedule.dart';
+import 'reminder_action.dart';
+import '../data/reminder_action_repository.dart';
 import 'reminder_wording.dart';
 import '../../../core/notifications/local_notification_service.dart';
 import '../../documents/data/document_repository.dart';
@@ -18,6 +20,7 @@ class ReminderNotificationScheduler {
     required MaintenanceItemService maintenanceItemService,
     required DocumentRepository documentRepository,
     required DateTime Function() clock,
+    ReminderActionRepository? reminderActionRepository,
   }) {
     return ReminderNotificationScheduler._(
       client,
@@ -26,6 +29,7 @@ class ReminderNotificationScheduler {
       maintenanceItemService,
       documentRepository,
       clock,
+      reminderActionRepository,
     );
   }
 
@@ -36,6 +40,7 @@ class ReminderNotificationScheduler {
     this._maintenanceItemService,
     this._documentRepository,
     this._clock,
+    this._reminderActionRepository,
   );
 
   static const notificationHour = 9;
@@ -48,6 +53,7 @@ class ReminderNotificationScheduler {
   final MaintenanceItemService _maintenanceItemService;
   final DocumentRepository _documentRepository;
   final DateTime Function() _clock;
+  final ReminderActionRepository? _reminderActionRepository;
 
   final List<String> _buildFailures = [];
 
@@ -140,6 +146,32 @@ class ReminderNotificationScheduler {
     final requests = <LocalNotificationRequest>[];
 
     for (final vehicle in vehicles) {
+      var actions = const <String, ReminderAction>{};
+      try {
+        actions =
+            await _reminderActionRepository?.latestForVehicle(vehicle.id) ??
+            const {};
+      } catch (_) {
+        _buildFailures.add('reminder_actions:${vehicle.id}');
+      }
+      List<LocalNotificationRequest> respectingActions(
+        ReminderTargetType type,
+        String id,
+        DateTime targetUpdatedAt,
+        List<LocalNotificationRequest> built,
+      ) {
+        final action = actions[ReminderAction.targetKeyFor(type, id)];
+        if (action == null) return built;
+        return [
+          for (final request in built)
+            if (!action.suppresses(
+              scheduledAt: request.scheduledAt,
+              targetUpdatedAt: targetUpdatedAt,
+            ))
+              request,
+        ];
+      }
+
       List<MaintenanceReminder> maintenanceReminders = [];
       try {
         final currentOdometer = await _odometerRepository
@@ -159,10 +191,11 @@ class ReminderNotificationScheduler {
         }
         try {
           final schedule = reminder.item.reminderSchedule;
+          final built = <LocalNotificationRequest>[];
           if (schedule == null && !reminder.item.isExpiry) {
-            requests.add(_maintenanceRequest(vehicle, reminder, now));
+            built.add(_maintenanceRequest(vehicle, reminder, now));
           } else {
-            requests.addAll(
+            built.addAll(
               _multipleRequests(
                 namespace: 'maintenance_date',
                 recordId: reminder.item.id,
@@ -176,6 +209,14 @@ class ReminderNotificationScheduler {
               ),
             );
           }
+          requests.addAll(
+            respectingActions(
+              ReminderTargetType.maintenanceItem,
+              reminder.item.id,
+              reminder.item.updatedAt,
+              built,
+            ),
+          );
         } catch (_) {
           _buildFailures.add('maintenance:${reminder.item.id}');
         }
@@ -196,10 +237,11 @@ class ReminderNotificationScheduler {
         }
         try {
           final schedule = document.reminderSchedule;
+          final built = <LocalNotificationRequest>[];
           if (schedule == null) {
-            requests.add(_documentRequest(vehicle, document, expiry, now));
+            built.add(_documentRequest(vehicle, document, expiry, now));
           } else {
-            requests.addAll(
+            built.addAll(
               _multipleRequests(
                 namespace: 'document_date',
                 recordId: document.id,
@@ -213,6 +255,14 @@ class ReminderNotificationScheduler {
               ),
             );
           }
+          requests.addAll(
+            respectingActions(
+              ReminderTargetType.document,
+              document.id,
+              document.updatedAt,
+              built,
+            ),
+          );
         } catch (_) {
           _buildFailures.add('document:${document.id}');
         }

@@ -113,7 +113,7 @@ void main() {
     );
     addTearDown(database.close);
     final upgraded = await database.database;
-    expect(await DatabaseMigrations.validateSchema(upgraded), 6);
+    expect(await DatabaseMigrations.validateSchema(upgraded), 7);
     final row = (await upgraded.query('income_records')).single;
     for (final field in record.entries) {
       expect(row[field.key], field.value);
@@ -128,7 +128,7 @@ void main() {
     final fresh = createTestServices();
     expect(
       await DatabaseMigrations.validateSchema(await fresh.database.database),
-      6,
+      7,
     );
   });
   test('format-1 V5 backup restores legacy income through migration', () async {
@@ -211,7 +211,7 @@ void main() {
     expect(restored.activity.distanceMm, isNull);
     expect(
       await DatabaseMigrations.validateSchema(await target.database.database),
-      6,
+      7,
     );
   });
   test('optional breakdown requires explicit zeroes and exact gross', () {
@@ -447,7 +447,7 @@ void main() {
     final backup = await safety(s).createBackup(outputDirectory: dir);
     final manifest = (await safety(s).inspectBackupFile(backup.file.path))
         .manifest;
-    expect(manifest.schemaVersion, 6);
+    expect(manifest.schemaVersion, 7);
     expect(manifest.backupFormatVersion, 1);
     final target = createTestServices();
     await safety(target).restoreBackupFromFile(backup.file.path);

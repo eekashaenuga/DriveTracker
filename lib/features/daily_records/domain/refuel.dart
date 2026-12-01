@@ -1,5 +1,25 @@
 import '../../vehicles/domain/vehicle.dart';
 
+/// Which pair of values the user typed on the refuel form (schema V7
+/// `refuels.entry_mode`). The third value was calculated, so an edit
+/// recalculates the same field. Legacy rows have no mode (`null`).
+enum RefuelEntryMode {
+  litresPrice('litres_price'),
+  litresTotal('litres_total'),
+  priceTotal('price_total');
+
+  const RefuelEntryMode(this.storageValue);
+
+  final String storageValue;
+
+  static RefuelEntryMode? fromStorage(Object? value) {
+    for (final mode in values) {
+      if (mode.storageValue == value) return mode;
+    }
+    return null;
+  }
+}
+
 class RefuelDraft {
   const RefuelDraft({
     required this.vehicleId,
@@ -13,8 +33,10 @@ class RefuelDraft {
     required this.missedPreviousRefuel,
     this.station,
     this.notes,
+    this.entryMode,
   });
 
+  final RefuelEntryMode? entryMode;
   final String vehicleId;
   final DateTime eventDateTime;
   final int odometer;
@@ -44,8 +66,10 @@ class Refuel {
     required this.updatedAt,
     this.station,
     this.notes,
+    this.entryMode,
   });
 
+  final RefuelEntryMode? entryMode;
   final String id;
   final String vehicleId;
   final DateTime eventDateTime;
@@ -77,6 +101,7 @@ class Refuel {
       'notes': notes,
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
+      'entry_mode': entryMode?.storageValue,
     };
   }
 
@@ -96,6 +121,7 @@ class Refuel {
       notes: map['notes'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: DateTime.parse(map['updated_at'] as String),
+      entryMode: RefuelEntryMode.fromStorage(map['entry_mode']),
     );
   }
 }

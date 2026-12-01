@@ -1,3 +1,5 @@
+import 'refuel.dart';
+
 enum FuelEntryField { totalCost, volume, unitPrice }
 
 class FuelEntryValues {
@@ -45,8 +47,49 @@ class FuelCalculationResult {
   final List<FuelEntryField> manualFields;
 }
 
+/// "Enter any two" refuel arithmetic on stored integer units.
+///
+/// Units: total in minor currency units, volume in millilitres, price in
+/// micro-units per litre (139.9p/L = 1 399 000; see OPEN_QUESTIONS Q4).
+///
+/// Rounding rule (Stage 0 §2.6), always round-half-up on exact integers:
+/// - calculated total  = round-half-up(litres × price)
+/// - calculated price  = round-half-up(total ÷ litres)
+/// - calculated litres = round-half-up(total ÷ price)
+/// No floating point is involved, so results are deterministic.
 class FuelEntryCalculator {
   const FuelEntryCalculator._();
+
+  /// The field that was calculated (not typed) for a stored entry mode.
+  static FuelEntryField calculatedFieldFor(RefuelEntryMode mode) {
+    return switch (mode) {
+      RefuelEntryMode.litresPrice => FuelEntryField.totalCost,
+      RefuelEntryMode.litresTotal => FuelEntryField.unitPrice,
+      RefuelEntryMode.priceTotal => FuelEntryField.volume,
+    };
+  }
+
+  /// The entry mode for a pair of typed fields, or `null` if not a pair.
+  static RefuelEntryMode? entryModeFor(Iterable<FuelEntryField> typed) {
+    final set = typed.toSet();
+    if (set.length != 2) return null;
+    if (!set.contains(FuelEntryField.totalCost)) {
+      return RefuelEntryMode.litresPrice;
+    }
+    if (!set.contains(FuelEntryField.unitPrice)) {
+      return RefuelEntryMode.litresTotal;
+    }
+    return RefuelEntryMode.priceTotal;
+  }
+
+  /// Recalculates the field implied by [mode] from the two typed values.
+  static FuelEntryValues completeForMode(
+    RefuelEntryMode mode,
+    FuelEntryValues values,
+  ) {
+    final missing = calculatedFieldFor(mode);
+    return _withEditedValue(values, missing, _calculate(values, missing));
+  }
 
   static const _minorScale = 100;
   static const _millilitresPerLitre = 1000;

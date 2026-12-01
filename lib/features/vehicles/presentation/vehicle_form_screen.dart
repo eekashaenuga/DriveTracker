@@ -190,6 +190,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
               const SizedBox(height: DTSpacing.md),
               DropdownButtonFormField<FuelType>(
                 key: const Key('vehicleFuelTypeField'),
+                isExpanded: true,
                 initialValue: _fuelType,
                 decoration: const InputDecoration(labelText: 'Fuel type'),
                 items: [
