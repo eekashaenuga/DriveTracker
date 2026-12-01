@@ -223,7 +223,7 @@ void main() {
       (await services.vehicles.listActive()).single.name,
       'Existing Fiesta',
     );
-    expect(DataSafetyService.backupFormatVersion, 1);
+    expect(DataSafetyService.legacyBackupFormatVersion, 1);
   });
 
   test(

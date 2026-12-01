@@ -127,7 +127,7 @@ void main() {
     );
     final manifest = (await _safety(target).inspectBackupFile(backup.file.path))
         .manifest;
-    expect(manifest.backupFormatVersion, 1);
+    expect(manifest.backupFormatVersion, DataSafetyService.backupFormatVersion);
     expect(manifest.schemaVersion, 7);
     await _safety(target).restoreBackupFromFile(backup.file.path);
     for (var i = 0; i < 2; i++) {

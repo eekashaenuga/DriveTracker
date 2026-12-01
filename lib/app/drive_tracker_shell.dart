@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'app_controller.dart';
 
 import '../features/home/presentation/home_screen.dart';
 import '../features/insights/presentation/insights_screen.dart';
@@ -19,9 +22,18 @@ class DriveTrackerShell extends StatefulWidget {
 class _DriveTrackerShellState extends State<DriveTrackerShell> {
   int _index = 0;
   final Set<int> _visitedTabs = {0};
+  int? _seenHomeRequests;
 
   @override
   Widget build(BuildContext context) {
+    // After a restore or undo, navigation restarts at Home.
+    final homeRequests = context.select<DriveTrackerController, int>(
+      (controller) => controller.homeNavigationRequests,
+    );
+    if (_seenHomeRequests != null && homeRequests != _seenHomeRequests) {
+      _index = 0;
+    }
+    _seenHomeRequests = homeRequests;
     final screens = <Widget>[
       _tab(0, const HomeScreen()),
       _tab(1, const InsightsScreen()),

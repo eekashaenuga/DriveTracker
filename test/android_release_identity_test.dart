@@ -1,44 +1,55 @@
 import 'dart:io';
 
+import 'package:drivetracker/core/product_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('V1.2 release identity preserves installed V1.0 and V1.1 upgrades', () {
-    final pubspec = File('pubspec.yaml').readAsStringSync();
-    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-    final manifest = File('android/app/src/main/AndroidManifest.xml')
-        .readAsStringSync();
+  test(
+    'V1.3 release identity preserves installed V1.0, V1.1 and V1.2 upgrades',
+    () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
 
-    expect(
-      pubspec,
-      matches(RegExp(r'^version:\s+1\.2\.0\+3$', multiLine: true)),
-    );
-    final version = RegExp(
-      r'^version:\s+([^+\s]+)\+(\d+)$',
-      multiLine: true,
-    ).firstMatch(pubspec)!;
-    expect(version.group(1), '1.2.0');
-    expect(int.parse(version.group(2)!), greaterThan(2));
-    expect(
-      gradle,
-      contains('val publishedApplicationId = "com.eekashaenuga.drivetracker"'),
-    );
-    expect(gradle, contains('applicationId = publishedApplicationId'));
-    expect(gradle, contains('namespace = "com.eekashaenuga.drivetracker"'));
-    expect(manifest, contains('android:label="@string/app_name"'));
-    expect(
-      File('android/app/src/main/res/values/strings.xml').readAsStringSync(),
-      contains('<string name="app_name">Vehnora</string>'),
-    );
-    expect(gradle, contains('val v1_0_0VersionCode = 1'));
-    expect(gradle, contains('versionCode = flutter.versionCode'));
-    expect(gradle, contains('versionName = flutter.versionName'));
-    expect(gradle, contains('flutter.versionCode <= v1_0_0VersionCode'));
-    expect(
-      manifest,
-      contains(r'android:authorities="${applicationId}.attachments"'),
-    );
-  });
+      expect(
+        pubspec,
+        matches(RegExp(r'^version:\s+1\.3\.0\+4$', multiLine: true)),
+      );
+      final version = RegExp(
+        r'^version:\s+([^+\s]+)\+(\d+)$',
+        multiLine: true,
+      ).firstMatch(pubspec)!;
+      expect(version.group(1), '1.3.0');
+      // Must exceed V1.2.0+3 so Android upgrades over the installed release.
+      expect(int.parse(version.group(2)!), greaterThan(3));
+      expect(
+        ProductIdentity.appVersion,
+        '${version.group(1)}+${version.group(2)}',
+      );
+      expect(
+        gradle,
+        contains(
+          'val publishedApplicationId = "com.eekashaenuga.drivetracker"',
+        ),
+      );
+      expect(gradle, contains('applicationId = publishedApplicationId'));
+      expect(gradle, contains('namespace = "com.eekashaenuga.drivetracker"'));
+      expect(manifest, contains('android:label="@string/app_name"'));
+      expect(
+        File('android/app/src/main/res/values/strings.xml').readAsStringSync(),
+        contains('<string name="app_name">Vehnora</string>'),
+      );
+      expect(gradle, contains('val v1_0_0VersionCode = 1'));
+      expect(gradle, contains('versionCode = flutter.versionCode'));
+      expect(gradle, contains('versionName = flutter.versionName'));
+      expect(gradle, contains('flutter.versionCode <= v1_0_0VersionCode'));
+      expect(
+        manifest,
+        contains(r'android:authorities="${applicationId}.attachments"'),
+      );
+    },
+  );
 
   test('release signing fails closed and has no debug-key fallback', () {
     final gradle = File('android/app/build.gradle.kts').readAsStringSync();

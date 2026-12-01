@@ -20,6 +20,7 @@ class DataStorageScreen extends StatefulWidget {
 
 class _DataStorageScreenState extends State<DataStorageScreen> {
   Future<DataStorageSummary>? _summaryFuture;
+  Future<PreRestoreSnapshot?>? _undoFuture;
   String? _busyAction;
 
   bool get _isBusy => _busyAction != null;
@@ -28,6 +29,15 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _summaryFuture ??= _loadSummary();
+    _undoFuture ??= _loadUndo();
+  }
+
+  Future<PreRestoreSnapshot?> _loadUndo() async {
+    try {
+      return await context.read<DriveTrackerController>().undoableRestore();
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -95,6 +105,33 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                       ),
                     ),
                   ),
+                  FutureBuilder<PreRestoreSnapshot?>(
+                    future: _undoFuture,
+                    builder: (context, undo) {
+                      final snapshot = undo.data;
+                      if (snapshot == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: DTSpacing.md),
+                        child: _ActionPanel(
+                          icon: Icons.undo_rounded,
+                          title: 'Undo restore',
+                          body:
+                              'Put back the data you had before the last restore. '
+                              'Available until ${_formatDate(snapshot.availableUntilUtc)}.',
+                          action: OutlinedButton.icon(
+                            key: const Key('dataStorageUndoRestoreButton'),
+                            onPressed: _isBusy ? null : _undoRestore,
+                            icon: _actionIcon('undo'),
+                            label: Text(
+                              _busyAction == 'undo'
+                                  ? 'Undoing...'
+                                  : 'Undo restore',
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                   const SizedBox(height: DTSpacing.xl),
                   const DTSectionHeader(title: 'Export'),
                   _ActionPanel(
@@ -132,6 +169,7 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
     return switch (action) {
       'backup' => const Icon(Icons.save_alt_rounded),
       'restore' => const Icon(Icons.folder_open_rounded),
+      'undo' => const Icon(Icons.undo_rounded),
       _ => const Icon(Icons.file_download_outlined),
     };
   }
@@ -200,9 +238,73 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
       if (result == RestoreBackupFlowResult.confirmationCancelled) {
         return;
       }
-      _showSnack('Restore complete. A safety backup was created first.');
-      await _refresh();
+      _finishAtHome('Restore complete. You can undo it from Data & Storage.');
     });
+  }
+
+  Future<void> _undoRestore() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('undoRestoreConfirmDialog'),
+        title: const Text('Undo restore?'),
+        content: const Text(
+          'Your data goes back to how it was just before the last restore. '
+          'Anything added or changed since then will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirmUndoRestoreButton'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Undo restore'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _run('undo', () async {
+      await context.read<DriveTrackerController>().undoLastRestore();
+      if (!mounted) return;
+      _finishAtHome('Restore undone. Your previous data is back.');
+    });
+  }
+
+  /// After a restore or undo, navigation restarts at Home.
+  void _finishAtHome(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+    if (navigator.canPop()) {
+      navigator.popUntil((route) => route.isFirst);
+    } else {
+      setState(() {
+        _summaryFuture = _loadSummary();
+        _undoFuture = _loadUndo();
+      });
+    }
+  }
+
+  String _formatDate(DateTime value) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = value.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
   }
 
   Future<void> _run(String action, Future<void> Function() operation) async {

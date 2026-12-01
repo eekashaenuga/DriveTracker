@@ -18,6 +18,7 @@ import '../features/attachments/domain/attachment.dart';
 import '../features/attachments/domain/attachment_io.dart';
 import '../features/attachments/domain/attachment_service.dart';
 import '../features/calculator/domain/fuel_calculator.dart';
+import '../features/data_safety/data/app_meta_repository.dart';
 import '../features/data_safety/domain/data_safety_service.dart';
 import '../features/daily_records/data/activity_repository.dart';
 import '../features/daily_records/data/category_repository.dart';
@@ -1102,6 +1103,7 @@ class DriveTrackerController extends ChangeNotifier {
         );
         await _loadStoredPreferences();
         await _reloadData();
+        _homeNavigationRequests += 1;
         return result;
       } on DataSafetyException {
         try {
@@ -1115,6 +1117,32 @@ class DriveTrackerController extends ChangeNotifier {
       }
     });
   }
+
+  /// The pre-restore snapshot that "Undo restore" would bring back, if any.
+  Future<PreRestoreSnapshot?> undoableRestore() {
+    return _dataSafetyService.latestPreRestoreSnapshot();
+  }
+
+  /// Brings back the data from before the last restore, then reloads state
+  /// and rebuilds the reminder schedule exactly like a restore does.
+  Future<void> undoLastRestore() {
+    return _runMutation(() async {
+      try {
+        await _dataSafetyService.undoLastRestore();
+        _homeNavigationRequests += 1;
+      } finally {
+        try {
+          await _loadStoredPreferences();
+          await _reloadData();
+          await _reconcileNotificationsBestEffort();
+        } catch (_) {
+          // Preserve the original outcome for the caller.
+        }
+      }
+    });
+  }
+
+  Future<BackupStatus> backupStatus() => _dataSafetyService.backupStatus();
 
   Future<void> setThemeMode(ThemeMode mode) async {
     return _runMutation(() async {
@@ -1275,6 +1303,10 @@ class DriveTrackerController extends ChangeNotifier {
 
   int _dataRevision = 0;
   int get dataRevision => _dataRevision;
+
+  /// Bumped after a restore or undo so the shell returns to Home.
+  int _homeNavigationRequests = 0;
+  int get homeNavigationRequests => _homeNavigationRequests;
 
   Future<void> _reloadData({String? preferredVehicleId}) async {
     _activeVehicles = await _vehicleRepository.listActive();

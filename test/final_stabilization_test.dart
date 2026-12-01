@@ -17,6 +17,9 @@ import 'package:drivetracker/features/vehicles/domain/vehicle.dart';
 import 'package:drivetracker/features/vehicles/domain/vehicle_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fixtures/v1_2_release/legacy_data_safety_service.dart' as v12;
+
 import 'package:provider/provider.dart';
 
 import 'helpers/test_services.dart';
@@ -196,7 +199,11 @@ void main() {
     }
     DataSafetyService safety(TestServices s) =>
         DataSafetyService(database: s.database, attachmentStorage: _storage(s));
-    final backup = await safety(source).createBackup(outputDirectory: dir);
+    // A genuine format-1 file written by the frozen V1.2 writer.
+    final backup = await v12.DataSafetyService(
+      database: source.database,
+      attachmentStorage: _storage(source),
+    ).createBackup(outputDirectory: dir);
     expect(backup.file.path, endsWith('.dtbackup'));
     final inspected = await safety(source).inspectBackupFile(backup.file.path);
     expect(inspected.manifest.backupFormatVersion, 1);

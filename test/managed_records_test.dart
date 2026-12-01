@@ -248,7 +248,7 @@ void main() {
       order,
     );
     expect(DatabaseMigrations.schemaVersion, 7);
-    expect(DataSafetyService.backupFormatVersion, 1);
+    expect(DataSafetyService.backupFormatVersion, 2);
   });
 
   testWidgets(

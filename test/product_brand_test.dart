@@ -19,9 +19,10 @@ void main() {
     expect(ProductIdentity.csvExportTitle, 'Vehnora CSV export');
   });
 
-  test('rebranding retains persistent V1 identity and backup contract', () {
+  test('rebranding retains persistent identity and backup contracts', () {
     expect(DatabaseMigrations.schemaVersion, 7);
-    expect(DataSafetyService.backupFormatVersion, 1);
+    expect(DataSafetyService.backupFormatVersion, 2);
+    expect(DataSafetyService.legacyBackupFormatVersion, 1);
     expect(
       DataSafetyService.backupMimeType,
       'application/vnd.drivetracker.backup',

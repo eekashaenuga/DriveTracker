@@ -448,7 +448,7 @@ void main() {
     final manifest = (await safety(s).inspectBackupFile(backup.file.path))
         .manifest;
     expect(manifest.schemaVersion, 7);
-    expect(manifest.backupFormatVersion, 1);
+    expect(manifest.backupFormatVersion, DataSafetyService.backupFormatVersion);
     final target = createTestServices();
     await safety(target).restoreBackupFromFile(backup.file.path);
     await target.database.close();

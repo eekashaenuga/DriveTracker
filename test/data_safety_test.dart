@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:drivetracker/app/app.dart';
 import 'package:drivetracker/app/app_controller.dart';
 import 'package:drivetracker/core/product_identity.dart';
@@ -15,6 +16,7 @@ import 'package:drivetracker/features/daily_records/domain/income.dart';
 import 'package:drivetracker/features/daily_records/domain/record_category.dart';
 import 'package:drivetracker/features/daily_records/domain/refuel.dart';
 import 'package:drivetracker/features/data_safety/domain/backup_manifest.dart';
+import 'package:drivetracker/features/data_safety/domain/backup_manifest_v2.dart';
 import 'package:drivetracker/features/data_safety/domain/data_safety_service.dart';
 import 'package:drivetracker/features/data_safety/presentation/data_storage_screen.dart';
 import 'package:drivetracker/features/documents/domain/vehicle_document.dart';
@@ -29,6 +31,7 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 
+import 'fixtures/v1_2_release/legacy_data_safety_service.dart' as v12;
 import 'helpers/test_services.dart';
 
 void main() {
@@ -166,28 +169,33 @@ void main() {
 
         final backup = await service.createBackup(outputDirectory: output);
         final archive = await _archiveFromFile(backup.file);
-        final manifestEntry = archive.find(DataSafetyService.manifestPath);
-        final databaseEntry = archive.find(
-          DataSafetyService.databaseArchivePath,
-        );
-        final attachmentEntry = archive.find(seeded.attachment.storedPath);
-        final manifest = await _manifestFromArchive(archive);
+        final manifestJson = jsonDecode(
+          utf8.decode(
+            archive.find(DataSafetyService.manifestPath)!.readBytes()!,
+          ),
+        ) as Map<String, Object?>;
+        final manifest = BackupManifestV2.fromJson(manifestJson);
 
-        expect(manifestEntry, isNotNull);
-        expect(databaseEntry, isNotNull);
-        expect(attachmentEntry, isNotNull);
-        expect(
-          manifest.backupFormatVersion,
-          DataSafetyService.backupFormatVersion,
-        );
+        expect(manifestJson['format'], 'vehnora-backup');
+        expect(manifest.formatVersion, DataSafetyService.backupFormatVersion);
+        expect(manifest.appVersion, ProductIdentity.appVersion);
         expect(manifest.schemaVersion, DatabaseMigrations.schemaVersion);
-        expect(manifest.tableCounts['vehicles'], 1);
-        expect(manifest.tableCounts['documents'], 1);
-        expect(manifest.attachmentCount, 1);
+        expect(manifest.vehicleCount, 1);
+        expect(manifest.recordCounts['documents'], 1);
         expect(
-          manifest.attachments.single.storedPath,
-          seeded.attachment.storedPath,
+          manifest.files.map((f) => f.path),
+          unorderedEquals([
+            DataSafetyService.v2DatabaseArchivePath,
+            seeded.attachment.storedPath,
+          ]),
         );
+        for (final file in manifest.files) {
+          final bytes = archive.find(file.path)!.readBytes()!;
+          expect(bytes.length, file.bytes);
+          expect(crypto.sha256.convert(bytes).toString(), file.sha256);
+        }
+        expect(archive.find(DataSafetyService.databaseArchivePath), isNull);
+        expect(backup.manifest.attachmentCount, 1);
 
         final inspection = await service.inspectBackupFile(backup.file.path);
         expect(inspection.attachmentPaths, [seeded.attachment.storedPath]);
@@ -235,7 +243,7 @@ void main() {
             await output.delete(recursive: true);
           }
         });
-        final valid = await service.createBackup(outputDirectory: output);
+        final valid = await _legacyV1Backup(services, output);
         final validArchive = await _archiveFromFile(valid.file);
 
         final missingManifest = File(
@@ -296,7 +304,7 @@ void main() {
           await output.delete(recursive: true);
         }
       });
-      final valid = await service.createBackup(outputDirectory: output);
+      final valid = await _legacyV1Backup(services, output);
       final future = File(p.join(output.path, 'future_schema.dtbackup'));
       await _writeFutureSchemaBackup(valid.file, future, services);
 
@@ -352,7 +360,8 @@ void main() {
 
       expect(vehicles.map((vehicle) => vehicle.name), ['Original']);
       expect(await restoredAttachment.exists(), isTrue);
-      expect(await File(result.safetyBackupPath).exists(), isTrue);
+      expect(await Directory(result.safetyBackupPath).exists(), isTrue);
+      expect(p.basename(result.safetyBackupPath), startsWith('pre_restore_'));
     });
 
     test(
@@ -388,10 +397,10 @@ void main() {
     );
 
     test(
-      'reopens current data if safety backup packaging fails after snapshot',
+      'keeps current data if the pre-restore snapshot cannot be written',
       () async {
         final services = await createFileBackedTestServices();
-        final seeded = await _seedSampleData(services, vehicleName: 'Original');
+        await _seedSampleData(services, vehicleName: 'Original');
         final output = await Directory.systemTemp.createTemp(
           'dt_safety_package_failure_',
         );
@@ -403,11 +412,7 @@ void main() {
         final backup = await _dataSafetyService(services)
             .createBackup(outputDirectory: output);
         await services.vehicleService.addVehicle(_vehicleDraft('Current'));
-        final missing = File(
-          await _storage(services)
-              .resolveAbsolutePath(seeded.attachment.storedPath),
-        );
-        await missing.delete();
+        await _blockPreRestoreSnapshot(services);
 
         await expectLater(
           _dataSafetyService(services).restoreBackupFromFile(backup.file.path),
@@ -516,7 +521,7 @@ void main() {
 
     test('reconciles state after failed restore safety backup', () async {
       final services = await createFileBackedTestServices();
-      final seeded = await _seedSampleData(services, vehicleName: 'Original');
+      await _seedSampleData(services, vehicleName: 'Original');
       final output = await Directory.systemTemp.createTemp(
         'dt_controller_restore_failure_',
       );
@@ -530,11 +535,7 @@ void main() {
       final controller = _controller(services, FakeDataSafetyFileBridge());
       await controller.initialize();
       await controller.addVehicle(_vehicleDraft('Current'));
-      final missing = File(
-        await _storage(services)
-            .resolveAbsolutePath(seeded.attachment.storedPath),
-      );
-      await missing.delete();
+      await _blockPreRestoreSnapshot(services);
 
       await expectLater(
         controller.restoreBackupFromFile(backup.file.path),
@@ -633,7 +634,7 @@ void main() {
       );
       await _pumpUntilFound(
         tester,
-        find.text('Backup file is not a valid ${ProductIdentity.name} backup.'),
+        find.text(DataSafetyService.notABackupMessage),
       );
 
       expect(find.byKey(const Key('addFirstVehicleButton')), findsOneWidget);
@@ -941,6 +942,25 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+}
+
+/// A genuine format-1 backup written by the frozen V1.2 writer.
+Future<v12.BackupCreationResult> _legacyV1Backup(
+  TestServices services,
+  Directory output,
+) {
+  return v12.DataSafetyService(
+    database: services.database,
+    attachmentStorage: _storage(services),
+    clock: () => DateTime.utc(2026, 9, 10, 12),
+  ).createBackup(outputDirectory: output);
+}
+
+/// Makes the pre-restore snapshot folder impossible to create.
+Future<void> _blockPreRestoreSnapshot(TestServices services) async {
+  final dbPath = await services.database.resolvedPath;
+  await File(p.join(p.dirname(dbPath), 'vehnora_pre_restore'))
+      .writeAsString('blocked');
 }
 
 DataSafetyService _dataSafetyService(

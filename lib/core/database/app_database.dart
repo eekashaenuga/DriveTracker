@@ -55,6 +55,23 @@ class AppDatabase {
     await _closeForLifecycle();
   }
 
+  /// Writes a consistent copy of the live database to [targetPath] using
+  /// SQLite's `VACUUM INTO` (never a raw copy of a live file). The WAL is
+  /// checkpointed first when WAL mode is in use. The live database stays open.
+  Future<void> vacuumInto(String targetPath) async {
+    if (isInMemory) {
+      throw StateError('In-memory databases cannot be backed up to disk.');
+    }
+    final db = await database;
+    await _checkpointWalIfNeeded(db);
+    final target = File(targetPath);
+    await target.parent.create(recursive: true);
+    if (await target.exists()) {
+      await target.delete();
+    }
+    await db.execute('VACUUM INTO ?', [target.path]);
+  }
+
   Future<void> copyConsistentSnapshot(String targetPath) {
     return _copyConsistentSnapshot(targetPath, leaveClosedOnSuccess: false);
   }

@@ -73,7 +73,7 @@ Future<bool?> showRestoreBackupConfirmation(
               ),
               const SizedBox(height: DTSpacing.sm),
               Text(
-                '${ProductIdentity.name} will create a safety backup first, then replace the local data on this device.',
+                '${ProductIdentity.name} saves a copy of your current data first, then replaces the local data on this device. You can undo the restore for 7 days.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
