@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dt_category_colors.dart';
+
 class DTSpacing {
   const DTSpacing._();
 
@@ -16,12 +18,15 @@ class DTRadii {
   const DTRadii._();
 
   static const double xs = 6;
-  static const double card = 16;
+  static const double chip = 10;
+  static const double card = 20;
   static const double control = 12;
+  static const double fab = 20;
   static const double hero = 28;
   static const double sheet = 28;
 
   static BorderRadius get smallRadius => BorderRadius.circular(xs);
+  static BorderRadius get chipRadius => BorderRadius.circular(chip);
   static BorderRadius get cardRadius => BorderRadius.circular(card);
   static BorderRadius get controlRadius => BorderRadius.circular(control);
   static BorderRadius get heroRadius => BorderRadius.circular(hero);
@@ -43,54 +48,39 @@ class DTDurations {
   static const Duration slow = Duration(milliseconds: 420);
 }
 
+/// Accent helpers, now backed by [DTCategoryColors] so every screen follows
+/// the V1.3 category palette in light and dark.
 class DTAccents {
   const DTAccents._();
 
-  static Color fuel(BuildContext context) {
-    return _tone(context, const Color(0xFF0F766E), const Color(0xFF5EEAD4));
-  }
+  static DTCategoryColors _c(BuildContext context) =>
+      DTCategoryColors.of(context);
 
-  static Color service(BuildContext context) {
-    return _tone(context, const Color(0xFFB45309), const Color(0xFFFBBF24));
-  }
+  static Color fuel(BuildContext context) => _c(context).fuel.accent;
 
-  static Color expense(BuildContext context) {
-    return _tone(context, const Color(0xFFB91C1C), const Color(0xFFFCA5A5));
-  }
+  static Color service(BuildContext context) => _c(context).service.accent;
 
-  static Color income(BuildContext context) {
-    return _tone(context, const Color(0xFF15803D), const Color(0xFF86EFAC));
-  }
+  static Color expense(BuildContext context) => _c(context).expense.accent;
 
-  static Color odometer(BuildContext context) {
-    return _tone(context, const Color(0xFF2563EB), const Color(0xFF93C5FD));
-  }
+  static Color income(BuildContext context) => _c(context).earnings.accent;
 
-  static Color maintenance(BuildContext context) {
-    return _tone(context, const Color(0xFFD97706), const Color(0xFFFCD34D));
-  }
+  static Color earnings(BuildContext context) => _c(context).earnings.accent;
 
-  static Color documents(BuildContext context) {
-    return _tone(context, const Color(0xFF6D28D9), const Color(0xFFC4B5FD));
-  }
+  static Color odometer(BuildContext context) => _c(context).neutral.accent;
 
-  static Color storage(BuildContext context) {
-    return _tone(context, const Color(0xFF475569), const Color(0xFFCBD5E1));
-  }
+  static Color maintenance(BuildContext context) => _c(context).service.accent;
+
+  static Color documents(BuildContext context) => _c(context).neutral.accent;
+
+  static Color storage(BuildContext context) => _c(context).neutral.accent;
 
   static Color neutral(BuildContext context) {
     return Theme.of(context).colorScheme.primary;
   }
 
-  static Color warning(BuildContext context) {
-    return Theme.of(context).colorScheme.tertiary;
-  }
+  static Color warning(BuildContext context) => _c(context).expense.accent;
 
   static Color danger(BuildContext context) {
     return Theme.of(context).colorScheme.error;
-  }
-
-  static Color _tone(BuildContext context, Color light, Color dark) {
-    return Theme.of(context).brightness == Brightness.dark ? dark : light;
   }
 }

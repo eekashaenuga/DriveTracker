@@ -1,41 +1,65 @@
 import 'package:flutter/material.dart';
 
 import 'dt_brand_colors.dart';
+import 'dt_category_colors.dart';
+import 'dt_fonts.dart';
 import 'dt_tokens.dart';
 
 class DTTheme {
   const DTTheme._();
 
-  static ThemeData light() => _themeFromScheme(_scheme(Brightness.light));
+  static ThemeData light() => _themeFromScheme(
+    _scheme(Brightness.light),
+    DTCategoryColors.light,
+  );
 
-  static ThemeData dark() => _themeFromScheme(_scheme(Brightness.dark));
+  static ThemeData dark() => _themeFromScheme(
+    _scheme(Brightness.dark),
+    DTCategoryColors.dark,
+  );
 
   static ColorScheme _scheme(Brightness brightness) {
     final base = ColorScheme.fromSeed(
       seedColor: DTBrandColors.primarySeed,
       brightness: brightness,
     );
-    final mint = ColorScheme.fromSeed(
-      seedColor: DTBrandColors.mintSeed,
-      brightness: brightness,
-    );
     final warning = ColorScheme.fromSeed(
-      seedColor: DTBrandColors.warningSeed,
+      seedColor: DTCategoryColors.light.expense.accent,
       brightness: brightness,
     );
-    // Keep foregrounds and containers paired with their tonal palettes.
+    final light = brightness == Brightness.light;
+    // Key roles tuned to docs/design/screens; the rest stay tonal.
     return base.copyWith(
-      surface: brightness == Brightness.light
-          ? DTBrandColors.lightSurface
-          : DTBrandColors.darkSurface,
-      secondary: mint.primary,
-      onSecondary: mint.onPrimary,
-      secondaryContainer: mint.primaryContainer,
-      onSecondaryContainer: mint.onPrimaryContainer,
-      secondaryFixed: mint.primaryFixed,
-      secondaryFixedDim: mint.primaryFixedDim,
-      onSecondaryFixed: mint.onPrimaryFixed,
-      onSecondaryFixedVariant: mint.onPrimaryFixedVariant,
+      primary: light ? DTBrandColors.lightPrimary : DTBrandColors.darkPrimary,
+      onPrimary: light ? Colors.white : const Color(0xFF00372F),
+      surface: light ? DTBrandColors.lightSurface : DTBrandColors.darkSurface,
+      onSurface: light
+          ? DTBrandColors.lightOnSurface
+          : DTBrandColors.darkOnSurface,
+      onSurfaceVariant: light
+          ? DTBrandColors.lightOnSurfaceVariant
+          : DTBrandColors.darkOnSurfaceVariant,
+      surfaceContainerLowest: light
+          ? DTBrandColors.lightCard
+          : const Color(0xFF0A100E),
+      surfaceContainerLow: light
+          ? DTBrandColors.lightCard
+          : DTBrandColors.darkCard,
+      surfaceContainer: light
+          ? const Color(0xFFEDF1F0)
+          : const Color(0xFF1E2826),
+      surfaceContainerHigh: light
+          ? const Color(0xFFE3E9E7)
+          : const Color(0xFF252F2D),
+      surfaceContainerHighest: light
+          ? const Color(0xFFDDE5E2)
+          : const Color(0xFF2E3936),
+      outline: light ? DTBrandColors.lightOutline : DTBrandColors.darkOutline,
+      outlineVariant: light
+          ? DTBrandColors.lightOutlineVariant
+          : DTBrandColors.darkOutlineVariant,
+      error: light ? DTBrandColors.lightError : DTBrandColors.darkError,
+      onError: light ? Colors.white : const Color(0xFF690005),
       tertiary: warning.primary,
       onTertiary: warning.onPrimary,
       tertiaryContainer: warning.primaryContainer,
@@ -47,15 +71,21 @@ class DTTheme {
     );
   }
 
-  static ThemeData _themeFromScheme(ColorScheme scheme) {
+  static ThemeData _themeFromScheme(
+    ColorScheme scheme,
+    DTCategoryColors categories,
+  ) {
     final textTheme = Typography.material2021().black.apply(
+      fontFamily: DTFonts.family,
       displayColor: scheme.onSurface,
       bodyColor: scheme.onSurface,
     );
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: DTFonts.family,
       colorScheme: scheme,
+      extensions: [categories],
       scaffoldBackgroundColor: scheme.surface,
       textTheme: textTheme,
       visualDensity: VisualDensity.standard,
@@ -76,7 +106,7 @@ class DTTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: DTRadii.cardRadius),
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainerLowest,
       ),
       listTileTheme: ListTileThemeData(
         minTileHeight: 64,
@@ -141,11 +171,12 @@ class DTTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         elevation: 3,
         highlightElevation: 2,
+        sizeConstraints: const BoxConstraints.tightFor(width: 60, height: 60),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DTRadii.hero),
+          borderRadius: BorderRadius.circular(DTRadii.fab),
         ),
-        backgroundColor: scheme.primaryContainer,
-        foregroundColor: scheme.onPrimaryContainer,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -167,7 +198,7 @@ class DTTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: DTRadii.controlRadius),
+        shape: RoundedRectangleBorder(borderRadius: DTRadii.chipRadius),
         side: BorderSide(color: scheme.outlineVariant),
         selectedColor: scheme.primaryContainer.withValues(alpha: 0.72),
         labelStyle: textTheme.labelLarge?.copyWith(
@@ -222,11 +253,23 @@ class DTTheme {
         space: DTSpacing.lg,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: scheme.surfaceContainer,
-        indicatorColor: scheme.primaryContainer,
+        backgroundColor: scheme.surfaceContainerLowest,
+        indicatorColor: categories.fuel.container,
+        indicatorShape: const StadiumBorder(),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? categories.fuel.accent
+                : scheme.onSurfaceVariant,
+          ),
+        ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
+            fontFamily: DTFonts.family,
             fontSize: 12,
+            color: states.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
                 : FontWeight.w500,
