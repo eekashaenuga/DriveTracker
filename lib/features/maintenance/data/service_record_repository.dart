@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart' as sqflite;
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/spending_buckets.dart';
 import '../domain/service_record.dart';
 
 class ServiceRecordRepository {
@@ -120,15 +121,7 @@ class ServiceRecordRepository {
     return rows.map(ServiceItem.fromMap).toList();
   }
 
-  Future<List<MaintenanceCompletion>> completionsForMaintenanceItem(
-    String vehicleId,
-    String maintenanceItemId, {
-    sqflite.DatabaseExecutor? executor,
-  }) async {
-    final db = await _executor(executor);
-    final rows = await db.rawQuery(
-      '''
-      SELECT
+  static const _completionColumns = '''
         s.id AS service_id,
         s.event_datetime,
         s.odometer,
@@ -139,7 +132,17 @@ class ServiceRecordRepository {
         si.id AS service_item_id,
         si.maintenance_item_id,
         si.item_name,
-        si.notes AS item_notes
+        si.notes AS item_notes''';
+
+  Future<List<MaintenanceCompletion>> completionsForMaintenanceItem(
+    String vehicleId,
+    String maintenanceItemId, {
+    sqflite.DatabaseExecutor? executor,
+  }) async {
+    final db = await _executor(executor);
+    final rows = await db.rawQuery(
+      '''
+      SELECT $_completionColumns
       FROM service_items si
       JOIN services s ON s.id = si.service_id
       WHERE s.vehicle_id = ?
@@ -148,22 +151,75 @@ class ServiceRecordRepository {
       ''',
       [vehicleId, maintenanceItemId],
     );
-    return [
-      for (final row in rows)
-        MaintenanceCompletion(
-          serviceId: row['service_id'] as String,
-          serviceItemId: row['service_item_id'] as String,
-          maintenanceItemId: row['maintenance_item_id'] as String,
-          itemName: row['item_name'] as String,
-          eventDateTime: DateTime.parse(row['event_datetime'] as String),
-          createdAt: DateTime.parse(row['service_created_at'] as String),
-          odometer: row['odometer'] as int?,
-          totalCostMinor: row['total_cost_minor'] as int,
-          garage: row['garage'] as String?,
-          notes: row['item_notes'] as String?,
-          isBaseline: row['is_baseline'] == 1,
-        ),
-    ];
+    return rows.map(_completionFromRow).toList();
+  }
+
+  /// Completions for many items of one vehicle in one query (Stage 0 §3.3).
+  /// Each list has the same order as [completionsForMaintenanceItem]; items
+  /// without completions map to an empty list.
+  Future<Map<String, List<MaintenanceCompletion>>>
+  completionsForMaintenanceItems(
+    String vehicleId,
+    Iterable<String> maintenanceItemIds, {
+    sqflite.DatabaseExecutor? executor,
+  }) async {
+    final ids = maintenanceItemIds.toSet().toList();
+    final result = {for (final id in ids) id: <MaintenanceCompletion>[]};
+    if (ids.isEmpty) return result;
+    final db = await _executor(executor);
+    const chunkSize = 400;
+    for (var offset = 0; offset < ids.length; offset += chunkSize) {
+      final chunk = ids.skip(offset).take(chunkSize).toList();
+      final rows = await db.rawQuery(
+        '''
+        SELECT $_completionColumns
+        FROM service_items si
+        JOIN services s ON s.id = si.service_id
+        WHERE s.vehicle_id = ?
+          AND si.maintenance_item_id IN (${List.filled(chunk.length, '?').join(',')})
+        ORDER BY s.event_datetime DESC, s.created_at DESC
+        ''',
+        [vehicleId, ...chunk],
+      );
+      for (final row in rows) {
+        result[row['maintenance_item_id'] as String]!.add(
+          _completionFromRow(row),
+        );
+      }
+    }
+    return result;
+  }
+
+  MaintenanceCompletion _completionFromRow(Map<String, Object?> row) {
+    return MaintenanceCompletion(
+      serviceId: row['service_id'] as String,
+      serviceItemId: row['service_item_id'] as String,
+      maintenanceItemId: row['maintenance_item_id'] as String,
+      itemName: row['item_name'] as String,
+      eventDateTime: DateTime.parse(row['event_datetime'] as String),
+      createdAt: DateTime.parse(row['service_created_at'] as String),
+      odometer: row['odometer'] as int?,
+      totalCostMinor: row['total_cost_minor'] as int,
+      garage: row['garage'] as String?,
+      notes: row['item_notes'] as String?,
+      isBaseline: row['is_baseline'] == 1,
+    );
+  }
+
+  /// Non-baseline service spend per [boundaries] bucket, in one query.
+  Future<List<int>> spendingBucketsForVehicle(
+    String vehicleId,
+    List<DateTime> boundaries, {
+    sqflite.DatabaseExecutor? executor,
+  }) async {
+    return spendingBuckets(
+      await _executor(executor),
+      table: 'services',
+      amountColumn: 'total_cost_minor',
+      vehicleId: vehicleId,
+      boundaries: boundaries,
+      extraWhere: 'is_baseline = 0',
+    );
   }
 
   Future<int> spendingForVehicleBetween(

@@ -42,7 +42,22 @@ class RefuelCount extends RefuelRepository {
 
 class CompletionCount extends ServiceRecordRepository {
   CompletionCount(super.database);
-  int calls = 0;
+  int calls = 0, batchCalls = 0;
+  @override
+  Future<Map<String, List<MaintenanceCompletion>>>
+  completionsForMaintenanceItems(
+    String vehicleId,
+    Iterable<String> itemIds, {
+    DatabaseExecutor? executor,
+  }) {
+    batchCalls++;
+    return super.completionsForMaintenanceItems(
+      vehicleId,
+      itemIds,
+      executor: executor,
+    );
+  }
+
   @override
   Future<List<MaintenanceCompletion>> completionsForMaintenanceItem(
     String vehicleId,
@@ -70,7 +85,7 @@ class DetailCount extends DriveTrackerController {
 }
 
 void main() {
-  test('Home query evidence: full refuel read and one completion query per item', () async {
+  test('Home reads a bounded refuel window and batches completions', () async {
     final (s, id) = await reportFixture();
     final db = await s.database.database;
     final original = (await db.query('refuels')).first;
@@ -114,11 +129,14 @@ void main() {
     );
     final dashboard = await home.getVehicleDashboard(id, now: reportNow);
     expect(dashboard.vehicle.id, id);
-    expect(fuel.calls, 1);
-    expect(fuel.records, 1005);
-    expect(completions.calls, 20);
+    // Stage 0 §3: no full-history refuel read, one batched completion query.
+    expect(fuel.calls, greaterThanOrEqualTo(1));
+    expect(fuel.records, lessThan(1005));
+    expect(completions.calls, 0);
+    expect(completions.batchCalls, 1);
     debugPrint(
-      'HOME: one full-history query returns ${fuel.records} refuels; ${completions.calls} completion queries for 20 items. No latency claim; production unchanged.',
+      'HOME: ${fuel.calls} bounded refuel queries read ${fuel.records} of 1005 refuels; '
+      '${completions.batchCalls} batched completion query for 20 items.',
     );
   });
   testWidgets('Vehicle Details already limits the preview from 501 readings', (

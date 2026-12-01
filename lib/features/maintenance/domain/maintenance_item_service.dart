@@ -153,10 +153,11 @@ class MaintenanceItemService {
     DateTime? asOf,
   }) async {
     final items = await maintenanceItemRepository.listForVehicle(vehicleId);
+    final completionsByItem = await serviceRecordRepository
+        .completionsForMaintenanceItems(vehicleId, items.map((i) => i.id));
     final reminders = <MaintenanceReminder>[];
     for (final item in items) {
-      final completions = await serviceRecordRepository
-          .completionsForMaintenanceItem(vehicleId, item.id);
+      final completions = completionsByItem[item.id]!;
       reminders.add(
         _reminderEngine.evaluate(
           item: item,

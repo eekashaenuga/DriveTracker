@@ -11,6 +11,7 @@ import '../../maintenance/domain/maintenance_reminder.dart';
 import '../../maintenance/domain/maintenance_reminder_engine.dart';
 import '../../odometer/data/odometer_repository.dart';
 import '../../vehicles/data/vehicle_repository.dart';
+import '../../vehicles/domain/vehicle.dart';
 import '../domain/vehicle_dashboard.dart';
 
 class HomeRepository {
@@ -53,19 +54,15 @@ class HomeRepository {
       vehicleId,
       limit: 6,
     );
-    final monthSpendMinor = await financialSummaryRepository
-        .monthSpendForVehicle(vehicleId, now: asOf);
+    // Six month buckets in three queries; the last bucket is this month.
     final spendingTrend = await financialSummaryRepository
-        .spendingTrendForVehicle(vehicleId, now: asOf);
+        .spendingTrendForVehicleBatched(vehicleId, now: asOf);
+    final monthSpendMinor = spendingTrend.last.amountMinor;
     final latestRefuel = await financialSummaryRepository
         .latestRefuelForVehicle(vehicleId);
-    final refuels = await refuelRepository.listForVehicle(
+    final latestFuelEconomyInterval = await _latestFuelEconomyInterval(
       vehicleId,
-      ascending: true,
-    );
-    final latestFuelEconomyInterval = FuelEconomyCalculator.latestValidInterval(
-      refuels: refuels,
-      distanceUnit: vehicle.distanceUnit,
+      vehicle.distanceUnit,
     );
     final recentActivity = await activityRepository.listForVehicle(
       vehicleId,
@@ -74,10 +71,14 @@ class HomeRepository {
     final maintenanceItems = await maintenanceItemRepository.listForVehicle(
       vehicleId,
     );
+    final completionsByItem = await serviceRecordRepository
+        .completionsForMaintenanceItems(
+          vehicleId,
+          maintenanceItems.map((item) => item.id),
+        );
     final reminders = <MaintenanceReminder>[];
     for (final item in maintenanceItems) {
-      final completions = await serviceRecordRepository
-          .completionsForMaintenanceItem(vehicleId, item.id);
+      final completions = completionsByItem[item.id]!;
       reminders.add(
         _reminderEngine.evaluate(
           item: item,
@@ -118,6 +119,44 @@ class HomeRepository {
       nextDocumentAttention: nextDocumentAttention,
       spendingTrend: spendingTrend,
     );
+  }
+
+  /// The latest full-to-full interval without reading the whole history.
+  ///
+  /// After any non-electric full fill F, the economy state machine is
+  /// "chain starts at F, nothing accumulated" regardless of earlier rows
+  /// (see [FuelEconomyCalculator.validIntervals]). So running the calculator
+  /// from the earliest such fill in a recent window gives exactly the same
+  /// later intervals as running it over all refuels. The window grows until
+  /// an interval is found or the history is exhausted.
+  Future<FuelEconomyInterval?> _latestFuelEconomyInterval(
+    String vehicleId,
+    DistanceUnit distanceUnit,
+  ) async {
+    var limit = 32;
+    while (true) {
+      final newestFirst = await refuelRepository.listForVehicle(
+        vehicleId,
+        limit: limit,
+      );
+      final exhausted = newestFirst.length < limit;
+      final oldestFirst = newestFirst.reversed.toList();
+      var window = oldestFirst;
+      if (!exhausted) {
+        final anchor = oldestFirst.indexWhere(
+          (r) => r.isFullTank && r.fuelType != FuelType.electric,
+        );
+        window = anchor < 0 ? const [] : oldestFirst.sublist(anchor);
+      }
+      final interval = window.isEmpty
+          ? null
+          : FuelEconomyCalculator.latestValidInterval(
+              refuels: window,
+              distanceUnit: distanceUnit,
+            );
+      if (interval != null || exhausted) return interval;
+      limit *= 4;
+    }
   }
 
   MaintenanceReminder? _homeMaintenanceAttention(
