@@ -71,7 +71,7 @@ class VehicleSelectorSheet extends StatelessWidget {
           const SizedBox(height: DTSpacing.lg),
           DTPrimaryButton(
             key: const Key('selectorAddVehicleButton'),
-            label: 'Add another vehicle',
+            label: 'Add vehicle',
             icon: Icons.add_rounded,
             onPressed: () {
               Navigator.of(context).pop();

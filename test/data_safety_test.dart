@@ -22,7 +22,7 @@ import 'package:drivetracker/features/data_safety/presentation/data_storage_scre
 import 'package:drivetracker/features/documents/domain/vehicle_document.dart';
 import 'package:drivetracker/features/maintenance/domain/maintenance_item.dart';
 import 'package:drivetracker/features/maintenance/domain/service_record.dart';
-import 'package:drivetracker/features/more/presentation/more_screen.dart';
+import 'package:drivetracker/features/more/presentation/vehicles_data_screen.dart';
 import 'package:drivetracker/features/vehicles/domain/vehicle.dart';
 import 'package:drivetracker/features/vehicles/domain/vehicle_draft.dart';
 import 'package:flutter/material.dart';
@@ -743,7 +743,7 @@ void main() {
   });
 
   group('Data & Storage screen', () {
-    testWidgets('is reachable from More', (tester) async {
+    testWidgets('is reachable from Vehicles & data', (tester) async {
       final services = await _createWidgetServices(tester);
       await tester.runAsync(
         () => services.vehicleService.addVehicle(_vehicleDraft('Commuter')),
@@ -755,13 +755,15 @@ void main() {
       await tester.pumpWidget(
         ChangeNotifierProvider<DriveTrackerController>.value(
           value: controller,
-          child: MaterialApp(theme: DTTheme.light(), home: const MoreScreen()),
+          child: MaterialApp(theme: DTTheme.light(), home: const VehiclesDataScreen()),
         ),
       );
       await _pumpUntilFound(
         tester,
         find.byKey(const Key('moreDataStorageTile')),
       );
+      await tester.ensureVisible(find.byKey(const Key('moreDataStorageTile')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('moreDataStorageTile')));
       await _pumpUntilFound(tester, find.byKey(const Key('dataStorageLoaded')));
 

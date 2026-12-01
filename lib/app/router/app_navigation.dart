@@ -16,6 +16,7 @@ import '../../features/daily_records/presentation/record_details_screen.dart';
 import '../../features/daily_records/presentation/managed_categories_screen.dart';
 import '../../features/daily_records/domain/history_filter.dart';
 import '../../features/daily_records/domain/income.dart';
+import '../../features/daily_records/domain/income_activity.dart';
 import '../../features/daily_records/domain/refuel.dart';
 import '../../features/daily_records/presentation/expense_form_screen.dart';
 import '../../features/daily_records/presentation/history_screen.dart';
@@ -34,6 +35,7 @@ import '../../features/maintenance/presentation/service_form_screen.dart';
 import '../../features/odometer/domain/odometer_entry.dart';
 import '../../features/odometer/presentation/odometer_entry_form_screen.dart';
 import '../../features/odometer/presentation/update_odometer_screen.dart';
+import '../../features/more/presentation/vehicles_data_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/vehicle_units_screen.dart';
 import '../../features/vehicles/domain/vehicle.dart';
@@ -87,11 +89,15 @@ class AppNavigation {
   static Future<void> editRefuel(BuildContext context, Refuel record) =>
       _push<void>(context, (_) => RefuelFormScreen(refuel: record));
 
-  static Future<void> openRefuel(BuildContext context, {Refuel? refuel}) {
+  static Future<void> openRefuel(
+    BuildContext context, {
+    Refuel? refuel,
+    RefuelPrefill? prefill,
+  }) {
     if (refuel != null) {
       return openRecordDetails(context, DailyActivityType.refuel, refuel.id);
     }
-    return _push<void>(context, (_) => const RefuelFormScreen());
+    return _push<void>(context, (_) => RefuelFormScreen(prefill: prefill));
   }
 
   static Future<void> editExpense(BuildContext context, Expense record) =>
@@ -107,11 +113,22 @@ class AppNavigation {
   static Future<void> editIncome(BuildContext context, Income record) =>
       _push<void>(context, (_) => IncomeFormScreen(income: record));
 
-  static Future<void> openIncome(BuildContext context, {Income? income}) {
+  static Future<void> openIncome(
+    BuildContext context, {
+    Income? income,
+    IncomeActivityType? template,
+    String? categoryId,
+  }) {
     if (income != null) {
       return openRecordDetails(context, DailyActivityType.income, income.id);
     }
-    return _push<void>(context, (_) => const IncomeFormScreen());
+    return _push<void>(
+      context,
+      (_) => IncomeFormScreen(
+        initialTemplate: template,
+        initialCategoryId: categoryId,
+      ),
+    );
   }
 
   static Future<void> editService(
@@ -250,6 +267,10 @@ class AppNavigation {
     (_) => RecordDetailsScreen(type: type, recordId: id),
   );
 
+  static Future<void> openVehiclesAndData(BuildContext context) {
+    return _push<void>(context, (_) => const VehiclesDataScreen());
+  }
+
   static Future<void> openSettings(BuildContext context) {
     return _push<void>(context, (_) => const SettingsScreen());
   }
@@ -271,8 +292,10 @@ class AppNavigation {
     return _push<void>(context, (_) => const FuelCalculatorScreen());
   }
 
+  /// Forms, details and settings cover the tab bar, as in the designs, so
+  /// they go on the root navigator rather than the current tab's navigator.
   static Future<T?> _push<T>(BuildContext context, WidgetBuilder builder) {
-    return Navigator.of(context).push(_route<T>(builder));
+    return Navigator.of(context, rootNavigator: true).push(_route<T>(builder));
   }
 
   static PageRoute<T> _route<T>(WidgetBuilder builder) {

@@ -9,6 +9,8 @@ Future<T?> showDTBottomSheet<T>({
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    // Above the tab bar, not inside the current tab.
+    useRootNavigator: true,
     useSafeArea: true,
     sheetAnimationStyle: DTMotion.reduceMotionOf(context)
         ? AnimationStyle.noAnimation

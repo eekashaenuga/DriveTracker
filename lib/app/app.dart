@@ -2,6 +2,7 @@ import '../features/reports/domain/report_service.dart';
 import '../features/reports/data/report_repository.dart';
 import 'router/reminder_notification_router.dart';
 import 'router/app_navigation.dart';
+import 'shell/shell_controller.dart';
 import '../core/notifications/notification_target.dart';
 
 import 'dart:async';
@@ -47,14 +48,12 @@ class _DriveTrackerAppState extends State<DriveTrackerApp>
     }
   }
 
+  /// Notifications land in Care → Due, scoped to the record's vehicle.
   void _showScopedReminders(ReminderNotificationDestination destination) {
-    final navigator = _navigatorKey.currentState;
-    if (!mounted || navigator == null) return;
-    unawaited(
-      AppNavigation.openReminders(
-        navigator.overlay!.context,
-        vehicleId: destination.vehicleId,
-      ),
+    if (!mounted || _navigatorKey.currentState == null) return;
+    _shell.openCare(
+      segment: CareSegment.due,
+      vehicleId: destination.vehicleId,
     );
   }
 
@@ -70,11 +69,10 @@ class _DriveTrackerAppState extends State<DriveTrackerApp>
       return;
     }
     if (destination.review) {
-      unawaited(
-        AppNavigation.openDocuments(
-          routeContext,
-          vehicleId: destination.vehicleId,
-        ),
+      // Conflicting MOT sources: review them in Care → Documents.
+      _shell.openCare(
+        segment: CareSegment.documents,
+        vehicleId: destination.vehicleId,
       );
     } else if (destination.target?.source == NotificationSource.document) {
       unawaited(
@@ -136,6 +134,7 @@ class _DriveTrackerAppState extends State<DriveTrackerApp>
 
   late final DriveTrackerController _controller =
       widget.controller ?? DriveTrackerController(database: widget.database);
+  final ShellController _shell = ShellController();
 
   @override
   void initState() {
@@ -153,6 +152,7 @@ class _DriveTrackerAppState extends State<DriveTrackerApp>
     WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_handleController);
     _controller.dispose();
+    _shell.dispose();
     unawaited(widget.database.close());
     super.dispose();
   }
@@ -161,8 +161,11 @@ class _DriveTrackerAppState extends State<DriveTrackerApp>
   Widget build(BuildContext context) {
     return Provider<ReportService>(
       create: (_) => ReportService(ReportRepository(widget.database)),
-      child: ChangeNotifierProvider.value(
-        value: _controller,
+      child: MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: _controller),
+          ChangeNotifierProvider.value(value: _shell),
+        ],
         child: Consumer<DriveTrackerController>(
           builder: (context, controller, _) {
             return MaterialApp(

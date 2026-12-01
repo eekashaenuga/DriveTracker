@@ -23,8 +23,15 @@ import '../../vehicles/domain/vehicle.dart';
 enum ReminderTypeFilter { all, maintenance, documents }
 
 class RemindersScreen extends StatefulWidget {
-  const RemindersScreen({this.initialVehicleId, super.key});
+  const RemindersScreen({
+    this.initialVehicleId,
+    this.embedded = false,
+    super.key,
+  });
   final String? initialVehicleId;
+
+  /// Hosted inside the Care tab, which supplies the heading.
+  final bool embedded;
   @override
   State<RemindersScreen> createState() => _RemindersScreenState();
 }
@@ -80,12 +87,14 @@ class _RemindersScreenState extends State<RemindersScreen> {
               DTSpacing.xxxl,
             ),
             children: [
-              Text(
-                'Reminders',
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 12),
+              if (!widget.embedded) ...[
+                Text(
+                  'Reminders',
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+              ],
               DropdownButtonFormField<String>(
                 key: ValueKey('remindersVehicle_$_scope'),
                 initialValue: _scope,

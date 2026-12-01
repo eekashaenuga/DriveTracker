@@ -5,6 +5,8 @@ import '../../../app/theme/dt_motion.dart';
 import '../../vehicles/domain/vehicle.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../../app/shell/shell_controller.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_controller.dart';
@@ -17,13 +19,17 @@ import '../../daily_records/domain/income_earnings.dart';
 import '../domain/vehicle_insights.dart';
 
 class InsightsScreen extends StatefulWidget {
-  const InsightsScreen({super.key});
+  const InsightsScreen({this.detailRequest, super.key});
+
+  /// From the shell: open Costs or Fuel once the figures have loaded.
+  final InsightsDetailRequest? detailRequest;
   @override
   State<InsightsScreen> createState() => _InsightsScreenState();
 }
 
 class _InsightsScreenState extends State<InsightsScreen> {
-  String? _vehicleId, _signature;
+  String? _vehicleId, _signature, _followedSelection;
+  int? _handledRequest;
   bool _initialized = false;
   String _activityFilter = 'driving';
   DistanceUnit _earningsUnit = DistanceUnit.miles;
@@ -33,9 +39,18 @@ class _InsightsScreenState extends State<InsightsScreen> {
   Widget build(BuildContext context) {
     final c = context.watch<DriveTrackerController>();
     final vehicles = c.activeVehicles;
+    final selectedId = c.selectedVehicle?.id;
     if (!_initialized) {
       _initialized = true;
-      _vehicleId = c.selectedVehicle?.id;
+      _vehicleId = selectedId;
+      _followedSelection = selectedId;
+    } else if (selectedId != _followedSelection) {
+      // A vehicle switch elsewhere applies here too. When the selection moved
+      // because the vehicle was archived, the "All active vehicles" fallback
+      // below applies instead.
+      final switched = vehicles.any((v) => v.id == _followedSelection);
+      _followedSelection = selectedId;
+      if (switched) _vehicleId = selectedId;
     }
     if (_vehicleId != null && !vehicles.any((v) => v.id == _vehicleId)) {
       _vehicleId = null;
@@ -174,6 +189,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       setState(() => _activityFilter = v),
                   onEarningsUnitChanged: (v) =>
                       setState(() => _earningsUnit = v),
+                  takeDetailRequest: _takeDetailRequest,
                 );
               },
             ),
@@ -184,8 +200,18 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 }
 
+extension on _InsightsScreenState {
+  InsightDetailKind? _takeDetailRequest() {
+    final request = widget.detailRequest;
+    if (request == null || request.id == _handledRequest) return null;
+    _handledRequest = request.id;
+    return request.kind;
+  }
+}
+
 class _InsightsContents extends StatefulWidget {
   const _InsightsContents({
+    required this.takeDetailRequest,
     required this.insights,
     required this.range,
     required this.activityFilter,
@@ -199,6 +225,7 @@ class _InsightsContents extends StatefulWidget {
   final DistanceUnit earningsUnit;
   final ValueChanged<String> onActivityFilterChanged;
   final ValueChanged<DistanceUnit> onEarningsUnitChanged;
+  final InsightDetailKind? Function() takeDetailRequest;
   @override
   State<_InsightsContents> createState() => _InsightsContentsState();
 }
@@ -224,8 +251,19 @@ class _InsightsContentsState extends State<_InsightsContents> {
     await Navigator.of(context).push(route);
   }
 
+  void _openRequestedDetail() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final kind = widget.takeDetailRequest();
+      if (kind == null) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      open(kind);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _openRequestedDetail();
     final i = widget.insights;
     final driving = EarningsSummary(
       i.incomeActivities.where(

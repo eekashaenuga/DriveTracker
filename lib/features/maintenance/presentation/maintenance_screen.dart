@@ -16,7 +16,10 @@ import '../../vehicles/domain/vehicle.dart';
 import '../domain/maintenance_reminder.dart';
 
 class MaintenanceScreen extends StatefulWidget {
-  const MaintenanceScreen({super.key});
+  const MaintenanceScreen({this.embedded = false, super.key});
+
+  /// Hosted inside the Care tab, which supplies the heading.
+  final bool embedded;
 
   @override
   State<MaintenanceScreen> createState() => _MaintenanceScreenState();
@@ -33,9 +36,9 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     final vehicle = controller.selectedVehicle;
 
     if (vehicle == null) {
-      return const Scaffold(
-        appBar: _MaintenanceAppBar(),
-        body: DTEmptyState(
+      return Scaffold(
+        appBar: widget.embedded ? null : const _MaintenanceAppBar(),
+        body: const DTEmptyState(
           icon: Icons.handyman_rounded,
           title: 'No active vehicle',
           body: 'Select an active vehicle before setting up maintenance.',
@@ -52,7 +55,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
     }
 
     return Scaffold(
-      appBar: const _MaintenanceAppBar(),
+      appBar: widget.embedded ? null : const _MaintenanceAppBar(),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,

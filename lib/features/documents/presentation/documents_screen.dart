@@ -17,8 +17,11 @@ import '../domain/vehicle_document_overview.dart';
 import 'vehicle_documents_overview.dart';
 
 class DocumentsScreen extends StatefulWidget {
-  const DocumentsScreen({this.vehicleId, super.key});
+  const DocumentsScreen({this.vehicleId, this.embedded = false, super.key});
   final String? vehicleId;
+
+  /// Hosted inside the Care tab, which supplies the heading.
+  final bool embedded;
 
   @override
   State<DocumentsScreen> createState() => _DocumentsScreenState();
@@ -42,7 +45,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
     if (vehicle == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Documents')),
+        appBar: widget.embedded
+            ? null
+            : AppBar(title: const Text('Documents')),
         body: const SafeArea(
           child: DTEmptyState(
             icon: Icons.description_outlined,
@@ -66,7 +71,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Documents'),
+        automaticallyImplyLeading: !widget.embedded,
+        toolbarHeight: widget.embedded ? 48 : null,
+        title: widget.embedded ? null : const Text('Documents'),
         actions: [
           IconButton(
             key: const Key('addDocumentButton'),

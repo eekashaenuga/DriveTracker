@@ -1,17 +1,22 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import 'app_controller.dart';
-
+import '../features/care/presentation/care_screen.dart';
+import '../features/daily_records/presentation/history_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/insights/presentation/insights_screen.dart';
-import '../features/more/presentation/more_screen.dart';
-import '../features/reminders/presentation/reminders_screen.dart';
-import '../shared/widgets/dt_bottom_sheet.dart';
-import '../shared/widgets/dt_category_icon.dart';
-import 'router/app_navigation.dart';
-import 'theme/dt_tokens.dart';
+import '../features/quick_add/presentation/add_record_sheet.dart';
+import 'app_controller.dart';
+import 'shell/shell_controller.dart';
 
+/// Home · History · Care · Insights, each with its own navigator so a tab
+/// keeps its stack and scroll position while another tab is showing.
+///
+/// Forms, record details and Vehicles & data are pushed on the root navigator
+/// (see `AppNavigation`), so they cover the bar as in the designs. Pages a tab
+/// opens for itself (for example an Insights detail) stay inside the tab.
 class DriveTrackerShell extends StatefulWidget {
   const DriveTrackerShell({super.key});
 
@@ -20,324 +25,210 @@ class DriveTrackerShell extends StatefulWidget {
 }
 
 class _DriveTrackerShellState extends State<DriveTrackerShell> {
-  int _index = 0;
-  final Set<int> _visitedTabs = {0};
+  final Map<ShellTab, GlobalKey<NavigatorState>> _navigatorKeys = {
+    for (final tab in ShellTab.values)
+      tab: GlobalKey<NavigatorState>(debugLabel: 'tab_${tab.name}'),
+  };
+  final Map<ShellTab, HeroController> _heroControllers = {
+    for (final tab in ShellTab.values)
+      tab: MaterialApp.createMaterialHeroController(),
+  };
+  late final Map<ShellTab, _TabObserver> _observers = {
+    for (final tab in ShellTab.values) tab: _TabObserver(_stackChanged),
+  };
+  final Set<ShellTab> _visited = {ShellTab.home};
+  final Set<ShellTab> _deeperThanRoot = {};
   int? _seenHomeRequests;
+  int? _seenResetRequests;
+
+  @override
+  void dispose() {
+    for (final controller in _heroControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _stackChanged() {
+    final deeper = {
+      for (final tab in ShellTab.values)
+        if (_navigatorKeys[tab]!.currentState?.canPop() ?? false) tab,
+    };
+    if (setEquals(deeper, _deeperThanRoot)) return;
+    // Observers fire during navigation; rebuild after the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _deeperThanRoot
+          ..clear()
+          ..addAll(deeper);
+      });
+    });
+  }
+
+  void _popAllTabsToRoot() {
+    for (final key in _navigatorKeys.values) {
+      key.currentState?.popUntil((route) => route.isFirst);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final shell = context.watch<ShellController>();
     // After a restore or undo, navigation restarts at Home.
     final homeRequests = context.select<DriveTrackerController, int>(
       (controller) => controller.homeNavigationRequests,
     );
     if (_seenHomeRequests != null && homeRequests != _seenHomeRequests) {
-      _index = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) shell.resetToHome();
+      });
     }
     _seenHomeRequests = homeRequests;
-    final screens = <Widget>[
-      _tab(0, const HomeScreen()),
-      _tab(1, const InsightsScreen()),
-      _tab(2, const RemindersScreen()),
-      _tab(3, const MoreScreen()),
-    ];
-
-    return Scaffold(
-      body: IndexedStack(index: _index, children: screens),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index < 2 ? _index : _index + 1,
-        onDestinationSelected: (index) {
-          if (index == 2) {
-            _showActionSheet(context);
-          } else {
-            _selectTab(index < 2 ? index : index - 1);
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights_rounded),
-            label: 'Insights',
-          ),
-          NavigationDestination(
-            key: Key('mainActionButton'),
-            icon: _AddIcon(),
-            label: 'Add',
-            tooltip: 'Add entry',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_none_rounded),
-            selectedIcon: Icon(Icons.notifications_rounded),
-            label: 'Reminders',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.more_horiz_rounded),
-            label: 'More',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showActionSheet(BuildContext context) {
-    return showDTBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => _ActionSheet(parentContext: context),
-    );
-  }
-
-  Widget _tab(int index, Widget child) {
-    if (!_visitedTabs.contains(index)) {
-      return const SizedBox.shrink();
+    if (_seenResetRequests != null &&
+        shell.resetRequests != _seenResetRequests) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _popAllTabsToRoot();
+      });
     }
-    return child;
-  }
+    _seenResetRequests = shell.resetRequests;
 
-  void _selectTab(int index) {
-    setState(() {
-      _index = index;
-      _visitedTabs.add(index);
-    });
-  }
-}
+    final tab = shell.tab;
+    _visited.add(tab);
+    final showFab = tab == ShellTab.home || tab == ShellTab.history;
+    final atHomeRoot =
+        tab == ShellTab.home && !_deeperThanRoot.contains(ShellTab.home);
 
-class _AddIcon extends StatelessWidget {
-  const _AddIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: DTRadii.cardRadius,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-        child: Icon(Icons.add_rounded, color: colors.onPrimaryContainer),
-      ),
-    );
-  }
-}
-
-class _ActionSheet extends StatelessWidget {
-  const _ActionSheet({required this.parentContext});
-
-  final BuildContext parentContext;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final actions = [
-      _ActionItem(
-        key: const Key('actionRefuelTile'),
-        icon: Icons.local_gas_station_rounded,
-        title: 'Refuel',
-        subtitle: 'Fuel cost, volume and odometer',
-        colorBuilder: DTAccents.fuel,
-        onTap: () => AppNavigation.openRefuel(parentContext),
-      ),
-      _ActionItem(
-        key: const Key('actionServiceTile'),
-        icon: Icons.build_circle_outlined,
-        title: 'Service',
-        subtitle: 'Garage visits and item completions',
-        colorBuilder: DTAccents.service,
-        onTap: () => AppNavigation.openService(parentContext),
-      ),
-      _ActionItem(
-        key: const Key('actionExpenseTile'),
-        icon: Icons.payments_outlined,
-        title: 'Expense',
-        subtitle: 'Parking, tax, repairs and more',
-        colorBuilder: DTAccents.expense,
-        onTap: () => AppNavigation.openExpense(parentContext),
-      ),
-      _ActionItem(
-        key: const Key('actionIncomeTile'),
-        icon: Icons.work_outline_rounded,
-        title: 'Income',
-        subtitle: 'Vehicle-related income',
-        colorBuilder: DTAccents.income,
-        onTap: () => AppNavigation.openIncome(parentContext),
-      ),
-      _ActionItem(
-        key: const Key('actionOdometerTile'),
-        icon: Icons.speed_rounded,
-        title: 'Odometer',
-        subtitle: 'Record a manual reading',
-        colorBuilder: DTAccents.odometer,
-        onTap: () => AppNavigation.openUpdateOdometer(parentContext),
-      ),
-      _ActionItem(
-        key: const Key('actionMaintenanceTile'),
-        icon: Icons.handyman_rounded,
-        title: 'Maintenance',
-        subtitle: 'Intervals and reminders',
-        colorBuilder: DTAccents.maintenance,
-        onTap: () => AppNavigation.openAddMaintenanceItem(parentContext),
-      ),
-    ];
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-      ),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          DTSpacing.lg,
-          0,
-          DTSpacing.lg,
-          MediaQuery.viewInsetsOf(context).bottom + DTSpacing.lg,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+      canPop: atHomeRoot,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack(shell);
+      },
+      child: Scaffold(
+        body: IndexedStack(
+          index: tab.index,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.add_circle_outline_rounded,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: DTSpacing.sm),
-                Expanded(
-                  child: Text('Add entry', style: theme.textTheme.titleLarge),
-                ),
-              ],
-            ),
-            const SizedBox(height: DTSpacing.xs),
-            Text(
-              'Choose the record type that matches what happened.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: DTSpacing.md),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final columns =
-                    constraints.maxWidth >= 280 &&
-                        MediaQuery.textScalerOf(context).scale(14) <= 20
-                    ? 2
-                    : 1;
-                final spacing = columns == 1 ? 0.0 : DTSpacing.md;
-                final tileWidth =
-                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: DTSpacing.md,
-                  runSpacing: DTSpacing.md,
-                  children: [
-                    for (final action in actions)
-                      SizedBox(
-                        width: tileWidth,
-                        child: _ActionTile(
-                          item: action,
-                          onTap: () {
-                            Navigator.of(context).pop();
-                            action.onTap();
-                          },
+            for (final t in ShellTab.values)
+              _visited.contains(t)
+                  ? HeroControllerScope(
+                      controller: _heroControllers[t]!,
+                      child: Navigator(
+                        key: _navigatorKeys[t],
+                        observers: [_observers[t]!],
+                        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                          settings: settings,
+                          builder: (_) => _rootFor(t),
                         ),
                       ),
-                  ],
-                );
-              },
+                    )
+                  : const SizedBox.shrink(),
+          ],
+        ),
+        floatingActionButton: showFab
+            ? FloatingActionButton(
+                key: const Key('mainActionButton'),
+                tooltip: 'Add record',
+                onPressed: () => showAddRecordSheet(context),
+                child: const Icon(Icons.add_rounded, size: 28),
+              )
+            : null,
+        bottomNavigationBar: NavigationBar(
+          key: const Key('shellNavigationBar'),
+          selectedIndex: tab.index,
+          onDestinationSelected: (index) {
+            final selected = ShellTab.values[index];
+            if (selected == tab) {
+              // Re-selecting a tab returns it to its root.
+              _navigatorKeys[selected]!.currentState?.popUntil(
+                (route) => route.isFirst,
+              );
+            }
+            shell.selectTab(selected);
+          },
+          destinations: const [
+            NavigationDestination(
+              key: Key('navHome'),
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              key: Key('navHistory'),
+              icon: Icon(Icons.format_list_bulleted_rounded),
+              label: 'History',
+            ),
+            NavigationDestination(
+              key: Key('navCare'),
+              icon: Icon(Icons.shield_outlined),
+              selectedIcon: Icon(Icons.shield_rounded),
+              label: 'Care',
+            ),
+            NavigationDestination(
+              key: Key('navInsights'),
+              icon: Icon(Icons.bar_chart_rounded),
+              label: 'Insights',
             ),
           ],
         ),
       ),
     );
   }
+
+  /// Back: pop inside the tab first, then a non-Home tab goes to Home, and
+  /// Home's root exits (handled by `canPop`).
+  void _handleBack(ShellController shell) {
+    final navigator = _navigatorKeys[shell.tab]!.currentState;
+    if (navigator != null && navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    if (shell.tab != ShellTab.home) {
+      shell.goHome();
+      return;
+    }
+    SystemNavigator.pop();
+  }
+
+  Widget _rootFor(ShellTab tab) {
+    return switch (tab) {
+      ShellTab.home => const HomeScreen(),
+      ShellTab.history => const HistoryScreen(),
+      ShellTab.care => const CareScreen(),
+      ShellTab.insights => const _ShellInsights(),
+    };
+  }
 }
 
-class _ActionItem {
-  const _ActionItem({
-    required this.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.colorBuilder,
-    required this.onTap,
-  });
-
-  final Key key;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Color Function(BuildContext context) colorBuilder;
-  final VoidCallback onTap;
-}
-
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.item, required this.onTap});
-
-  final _ActionItem item;
-  final VoidCallback onTap;
+class _ShellInsights extends StatelessWidget {
+  const _ShellInsights();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final accent = item.colorBuilder(context);
-    return Semantics(
-      button: true,
-      label: item.title,
-      child: Material(
-        key: item.key,
-        color: colors.surfaceContainer,
-        borderRadius: DTRadii.cardRadius,
-        child: InkWell(
-          borderRadius: DTRadii.cardRadius,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(DTSpacing.md),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 94),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      DTCategoryIcon(
-                        icon: item.icon,
-                        color: accent,
-                        size: 40,
-                        tooltip: item.title,
-                      ),
-                      const Spacer(),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        color: colors.onSurfaceVariant,
-                        size: DTIconSizes.sm,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: DTSpacing.sm),
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: DTSpacing.xs),
-                  Text(
-                    item.subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    final request = context.select<ShellController, InsightsDetailRequest?>(
+      (shell) => shell.insightsRequest,
     );
+    return InsightsScreen(detailRequest: request);
   }
+}
+
+class _TabObserver extends NavigatorObserver {
+  _TabObserver(this.onChanged);
+
+  final VoidCallback onChanged;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChanged();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      onChanged();
 }

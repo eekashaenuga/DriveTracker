@@ -32,6 +32,22 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // "Send feedback": hands a draft to the user's email app. No permission
+        // is needed and nothing is sent or tracked by the app itself.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drivetracker/feedback")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "email") { result.notImplemented() }
+                else {
+                    val to = call.argument<String>("to") ?: ""
+                    val subject = call.argument<String>("subject") ?: ""
+                    val uri = Uri.parse("mailto:" + Uri.encode(to) + "?subject=" + Uri.encode(subject))
+                    try {
+                        startActivity(Intent(Intent.ACTION_SENDTO, uri))
+                        result.success(true)
+                    } catch (_: ActivityNotFoundException) { result.success(false) }
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drivetracker/reports")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

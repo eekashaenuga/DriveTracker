@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/test_services.dart';
 
 void main() {
-  testWidgets('More opens Fuel Calculator and manual Trip Cost calculates', (
+  testWidgets('Vehicles & data opens Fuel Calculator and manual Trip Cost calculates', (
     tester,
   ) async {
     final services = createTestServices();
@@ -330,7 +330,7 @@ Future<void> _openFuelCalculator(
     find.byKey(const Key('mainActionButton')),
     themeMode: themeMode,
   );
-  await _tapText(tester, 'More');
+  await _tapKey(tester, const Key('homeVehiclesDataButton'));
   await _scrollUntilFound(
     tester,
     find.byKey(const Key('moreFuelCalculatorTile')),
