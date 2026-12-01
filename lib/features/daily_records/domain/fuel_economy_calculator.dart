@@ -126,6 +126,40 @@ class FuelEconomyCalculator {
     return intervals.last;
   }
 
+  /// Same result as [latestValidInterval] over the full history, reading
+  /// only a recent window via [newestFirst] (newest refuel first, at most
+  /// `limit` rows, ordered by event time then creation time).
+  ///
+  /// After any non-electric full fill F the state machine in
+  /// [validIntervals] is "chain starts at F, nothing accumulated" whatever
+  /// came before, so running it from the earliest such fill in the window
+  /// yields exactly the later intervals of a full run. The window grows
+  /// until an interval is found or the history is exhausted.
+  static Future<FuelEconomyInterval?> latestValidIntervalPaged({
+    required Future<List<Refuel>> Function(int limit) newestFirst,
+    required DistanceUnit distanceUnit,
+    int initialLimit = 32,
+  }) async {
+    var limit = initialLimit < 1 ? 1 : initialLimit;
+    while (true) {
+      final recent = await newestFirst(limit);
+      final exhausted = recent.length < limit;
+      final oldestFirst = recent.reversed.toList();
+      var window = oldestFirst;
+      if (!exhausted) {
+        final anchor = oldestFirst.indexWhere(
+          (r) => r.isFullTank && r.fuelType != FuelType.electric,
+        );
+        window = anchor < 0 ? const [] : oldestFirst.sublist(anchor);
+      }
+      final interval = window.isEmpty
+          ? null
+          : latestValidInterval(refuels: window, distanceUnit: distanceUnit);
+      if (interval != null || exhausted) return interval;
+      limit *= 4;
+    }
+  }
+
   static double? _ukMpg({
     required int distance,
     required int volumeMillilitres,

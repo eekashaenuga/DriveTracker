@@ -122,41 +122,15 @@ class HomeRepository {
   }
 
   /// The latest full-to-full interval without reading the whole history.
-  ///
-  /// After any non-electric full fill F, the economy state machine is
-  /// "chain starts at F, nothing accumulated" regardless of earlier rows
-  /// (see [FuelEconomyCalculator.validIntervals]). So running the calculator
-  /// from the earliest such fill in a recent window gives exactly the same
-  /// later intervals as running it over all refuels. The window grows until
-  /// an interval is found or the history is exhausted.
   Future<FuelEconomyInterval?> _latestFuelEconomyInterval(
     String vehicleId,
     DistanceUnit distanceUnit,
-  ) async {
-    var limit = 32;
-    while (true) {
-      final newestFirst = await refuelRepository.listForVehicle(
-        vehicleId,
-        limit: limit,
-      );
-      final exhausted = newestFirst.length < limit;
-      final oldestFirst = newestFirst.reversed.toList();
-      var window = oldestFirst;
-      if (!exhausted) {
-        final anchor = oldestFirst.indexWhere(
-          (r) => r.isFullTank && r.fuelType != FuelType.electric,
-        );
-        window = anchor < 0 ? const [] : oldestFirst.sublist(anchor);
-      }
-      final interval = window.isEmpty
-          ? null
-          : FuelEconomyCalculator.latestValidInterval(
-              refuels: window,
-              distanceUnit: distanceUnit,
-            );
-      if (interval != null || exhausted) return interval;
-      limit *= 4;
-    }
+  ) {
+    return FuelEconomyCalculator.latestValidIntervalPaged(
+      newestFirst: (limit) =>
+          refuelRepository.listForVehicle(vehicleId, limit: limit),
+      distanceUnit: distanceUnit,
+    );
   }
 
   MaintenanceReminder? _homeMaintenanceAttention(
