@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add refuel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+a{color:#0B6E63;text-decoration:none}a:hover{color:#08544B}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;color:#16201D;position:relative;overflow:hidden;display:flex;flex-direction:column">
+  <div style="height:64px;display:flex;align-items:center;gap:8px;padding:0 8px 0 4px;border-bottom:1px solid #EDF1F0">
+    <a href="QuickAdd.dc.html" aria-label="Close" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16201D" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    <div style="flex:1;display:flex;flex-direction:column"><span style="font-size:18px;font-weight:700">Refuel</span><span style="font-size:12px;color:#55625E">Ford Fiesta · AB12 CDE</span></div>
+  </div>
+
+  <div style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+      <label style="display:flex;flex-direction:column;gap:4px;border:1px solid #BFCBC7;border-radius:12px;padding:8px 12px"><span style="font-size:11px;color:#55625E;font-weight:600">Date</span><input value="Today, 26 Nov" style="border:0;padding:0;font-size:15px;color:#16201D;outline:none;background:transparent"></label>
+      <label style="display:flex;flex-direction:column;gap:4px;border:1px solid #BFCBC7;border-radius:12px;padding:8px 12px"><span style="font-size:11px;color:#55625E;font-weight:600">Time</span><input value="18:42" style="border:0;padding:0;font-size:15px;color:#16201D;outline:none;background:transparent"></label>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <label style="display:flex;flex-direction:column;gap:4px;border:2px solid #0B6E63;border-radius:12px;padding:7px 11px"><span style="font-size:11px;color:#0B6E63;font-weight:600">Odometer (mi)</span><input value="48,626" style="border:0;padding:0;font-size:18px;font-weight:600;color:#16201D;outline:none;background:transparent"></label>
+      <span style="font-size:12px;color:#0B6E63;font-weight:500;padding-left:12px">+412 mi since last refuel on 24 Nov</span>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:13px;font-weight:700">How much did you fill?</span>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #BFCBC7;border-radius:999px;overflow:hidden;height:44px">
+        <button style="border:0;background:#D7EEE9;color:#0A3F39;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0A3F39" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Full tank</button>
+        <button style="border:0;border-left:1px solid #BFCBC7;background:#FFFFFF;color:#16201D;font-size:14px;font-weight:600;cursor:pointer">Partial</button>
+      </div>
+      <span style="font-size:12px;color:#55625E;line-height:1.4">Economy is measured between two full tanks. Partial fills are added to the next full one.</span>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13px;font-weight:700">Fuel &amp; cost</span><span style="font-size:12px;color:#55625E">Enter any two</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+        <label style="display:flex;flex-direction:column;gap:4px;border:1px solid #BFCBC7;border-radius:12px;padding:8px 10px"><span style="font-size:11px;color:#55625E;font-weight:600">Litres</span><input value="41.62" style="border:0;padding:0;width:100%;font-size:15px;color:#16201D;outline:none;background:transparent"></label>
+        <label style="display:flex;flex-direction:column;gap:4px;border:1px solid #BFCBC7;border-radius:12px;padding:8px 10px"><span style="font-size:11px;color:#55625E;font-weight:600">Price /L</span><input value="139.9p" style="border:0;padding:0;width:100%;font-size:15px;color:#16201D;outline:none;background:transparent"></label>
+        <label style="display:flex;flex-direction:column;gap:4px;border:1px dashed #0B6E63;background:#F1F8F6;border-radius:12px;padding:8px 10px"><span style="font-size:11px;color:#0B6E63;font-weight:600">Total · auto</span><input value="£58.23" style="border:0;padding:0;width:100%;font-size:15px;font-weight:600;color:#16201D;outline:none;background:transparent"></label>
+      </div>
+    </div>
+
+    <label style="display:flex;flex-direction:column;gap:4px;border:1px solid #BFCBC7;border-radius:12px;padding:8px 12px"><span style="font-size:11px;color:#55625E;font-weight:600">Station (optional)</span><input value="Tesco Extra, Kingston" style="border:0;padding:0;font-size:15px;color:#16201D;outline:none;background:transparent"></label>
+
+    <div style="display:flex;align-items:center;gap:12px;padding:4px 0">
+      <span style="flex:1;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">I missed logging a fill before this</span><span style="font-size:12px;color:#55625E">Starts a new economy chain so figures stay honest</span></span>
+      <button role="switch" aria-checked="false" aria-label="Missed a previous fill" style="width:52px;height:32px;border-radius:16px;border:2px solid #6F7C78;background:#EDF1F0;position:relative;cursor:pointer;flex-shrink:0"><span style="position:absolute;left:5px;top:6px;width:16px;height:16px;border-radius:50%;background:#6F7C78"></span></button>
+    </div>
+
+    <button style="display:flex;align-items:center;gap:10px;border:1px dashed #BFCBC7;background:#FFFFFF;border-radius:12px;padding:0 12px;height:48px;color:#3D4845;font-size:14px;font-weight:500;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3D4845" stroke-width="2" aria-hidden="true"><path d="M21.4 11l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>Attach receipt · Fuel grade E10 · Notes</button>
+  </div>
+
+  <div style="padding:12px 20px 20px;border-top:1px solid #EDF1F0;display:flex;gap:10px">
+    <button style="flex:1;height:52px;border-radius:999px;border:1px solid #BFCBC7;background:#FFFFFF;color:#0B6E63;font-size:15px;font-weight:600;cursor:pointer">Save &amp; add another</button>
+    <a href="Main.dc.html" style="flex:1;height:52px;border-radius:999px;background:#0B6E63;color:#FFFFFF;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Save</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

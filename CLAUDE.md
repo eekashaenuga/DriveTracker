@@ -22,7 +22,7 @@ Owner: Eekash. He tests every build on a Pixel 4a (Android 13) and a Moto Edge 5
 6. **Stage 5 — Earnings detail, Vehicles & data (backup nudge, reports builder), first-run setup.**
 7. **Then:** the ranked improvements list (necessary → important → improvements → extras), including Play Store readiness.
 
-Screen designs (the target for Stages 1–5): https://claude.ai/artifact/1BpBfJNfxxL3kPLbxmeNmE
+Screen designs (the target for Stages 1–5): `docs/design/screens/*.dc.html` (one file per screen; read the HTML and inline styles as the visual spec). Each stage has a brief in `docs/stage<N>/`.
 Match the layout, wording and behaviour. Use Material 3 and the app's existing theme system; adapt colours to the theme rather than hard-coding the mockup hex values.
 
 ## Rules that must never be broken
