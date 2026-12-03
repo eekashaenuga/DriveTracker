@@ -82,14 +82,22 @@ class Stage1App {
     await tester.pumpWidget(
       DriveTrackerApp(database: services.database, controller: controller),
     );
-    await pumpUntil(tester, ready ?? find.byKey(const Key('homeDashboardList')));
+    await pumpUntil(
+      tester,
+      ready ?? find.byKey(const Key('homeDashboardList')),
+    );
     return Stage1App._(services, controller);
   }
 }
 
 /// Pumps (letting real async work run) until [finder] matches.
-Future<void> pumpUntil(WidgetTester tester, Finder finder, {int tries = 200}) async {
-  for (var i = 0; i < tries; i++) {
+Future<void> pumpUntil(
+  WidgetTester tester,
+  Finder finder, {
+  Duration timeout = waitTimeout,
+}) async {
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < timeout) {
     if (finder.evaluate().isNotEmpty) return;
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -99,9 +107,13 @@ Future<void> pumpUntil(WidgetTester tester, Finder finder, {int tries = 200}) as
   expect(finder, findsWidgets);
 }
 
+/// Real time a wait helper allows before failing. Database work uses real
+/// I/O, so a busy machine needs a wall-clock budget, not a fixed poll count.
+const waitTimeout = Duration(seconds: 15);
+
 /// Lets queued database work finish so no timer is pending at test end.
 Future<void> drainAsync(WidgetTester tester) async {
-  for (var i = 0; i < 6; i++) {
+  for (var i = 0; i < 10; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
@@ -113,9 +125,10 @@ Future<void> drainAsync(WidgetTester tester) async {
 Future<void> pumpUntilTrue(
   WidgetTester tester,
   bool Function() condition, {
-  int tries = 200,
+  Duration timeout = waitTimeout,
 }) async {
-  for (var i = 0; i < tries; i++) {
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < timeout) {
     if (condition()) return;
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),

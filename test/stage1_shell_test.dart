@@ -45,7 +45,10 @@ void main() {
   testWidgets('four destinations; add button on Home and History only', (
     t,
   ) async {
-    await Stage1App.pump(t, seed: (s) => s.vehicleService.addVehicle(fiestaDraft));
+    await Stage1App.pump(
+      t,
+      seed: (s) => s.vehicleService.addVehicle(fiestaDraft),
+    );
     final bar = find.byKey(const Key('shellNavigationBar'));
     for (final label in ['Home', 'History', 'Care', 'Insights']) {
       expect(
@@ -142,6 +145,7 @@ void main() {
     // Home root → back exits the app.
     await systemBack(t);
     expect(exits, hasLength(1));
+    await drainAsync(t);
   });
 
   testWidgets('a vehicle switch on Home applies to every tab', (t) async {
@@ -203,7 +207,9 @@ void main() {
     expect(shellOf(t).tab, ShellTab.care);
     expect(shellOf(t).careSegment, CareSegment.due);
     await pumpUntil(t, find.byType(RemindersScreen));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     await t.pump();
   });
 
@@ -255,7 +261,10 @@ void main() {
     await t.tap(find.byKey(const Key('mainActionButton')));
     await t.pump();
     await t.pump();
-    expect(find.byKey(const Key('actionRefuelTile')).hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const Key('actionRefuelTile')).hitTestable(),
+      findsOneWidget,
+    );
     await t.tap(find.byKey(const Key('addRecordSheetClose')));
     await t.pump();
     await t.pump();

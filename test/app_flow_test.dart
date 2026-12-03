@@ -2821,12 +2821,18 @@ Future<void> _tapAndRunAsync(WidgetTester tester, Finder finder) async {
   await tester.pump(const Duration(milliseconds: 350));
 }
 
+/// Real time a wait helper allows before failing. Database work uses real
+/// I/O, so a busy machine (a full suite run on a laptop) needs a wall-clock
+/// budget rather than a fixed number of short polls.
+const _waitTimeout = Duration(seconds: 15);
+
 Future<Finder> _pumpUntilHittable(
   WidgetTester tester,
   Finder finder, {
-  int attempts = 200,
+  Duration timeout = _waitTimeout,
 }) async {
-  for (var index = 0; index < attempts; index += 1) {
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < timeout) {
     final hittable = finder.hitTestable();
     if (hittable.evaluate().isNotEmpty) {
       return hittable;
@@ -2856,9 +2862,10 @@ Finder _activeScrollable() {
 Future<void> _pumpUntilFound(
   WidgetTester tester,
   Finder finder, {
-  int attempts = 200,
+  Duration timeout = _waitTimeout,
 }) async {
-  for (var index = 0; index < attempts; index += 1) {
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < timeout) {
     await tester.pump(const Duration(milliseconds: 100));
     if (finder.evaluate().isNotEmpty) {
       return;
@@ -2878,9 +2885,10 @@ Future<void> _pumpUntilFound(
 Future<void> _pumpUntilGone(
   WidgetTester tester,
   Finder finder, {
-  int attempts = 200,
+  Duration timeout = _waitTimeout,
 }) async {
-  for (var index = 0; index < attempts; index += 1) {
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < timeout) {
     await tester.pump(const Duration(milliseconds: 100));
     if (finder.evaluate().isEmpty) {
       return;
